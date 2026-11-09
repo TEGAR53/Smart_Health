@@ -137,8 +137,8 @@ const MapScreen: React.FC = () => {
       Alert.alert(
         '🚨 MODE DARURAT AKTIF',
         `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
-          `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit\n\n` +
-          `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
+        `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit\n\n` +
+        `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
         [
           {
             text: `Hubungi ${EMERGENCY_NUMBERS.AMBULANCE}`,
