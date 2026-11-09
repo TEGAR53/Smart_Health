@@ -1,0 +1,547 @@
+// ============================================================
+// src/screens/MapScreen.tsx
+// Layar Peta Utama — Smart Health Emergency Response
+// Milestone 1: Deliverable #1, #2, #3 (Terintegrasi)
+//
+// Menampilkan:
+// - Peta interaktif (react-native-maps)
+// - Lokasi pengguna real-time (useLocationTracking)
+// - Custom Markers ambulans terdekat
+// - Custom Markers rumah sakit + geofencing circle
+// - One-Tap Panic Button
+// - Info card ambulans terdekat
+// ============================================================
+
+import React, { useEffect, useCallback, useMemo, useRef } from 'react';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TouchableOpacity,
+  ScrollView,
+  Alert,
+  Platform,
+  Vibration,
+} from 'react-native';
+import MapView, { PROVIDER_GOOGLE, Region } from 'react-native-maps';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import useLocationTracking from '../hooks/useLocationTracking';
+import {
+  useLocationStore,
+  selectUserLocation,
+  selectIsPanicActive,
+  selectNearbyAmbulances,
+  selectNearbyHospitals,
+  selectNearestAmbulance,
+  selectNearestHospital,
+  selectIsTracking,
+  selectLocationError,
+} from '../store/locationStore';
+
+import AmbulanceMarker from '../components/map/AmbulanceMarker';
+import HospitalMarker from '../components/map/HospitalMarker';
+import UserLocationMarker from '../components/map/UserLocationMarker';
+
+import { AmbulanceUnit, Hospital } from '../types';
+import { COLORS, MAP_CONFIG, EMERGENCY_NUMBERS } from '../constants';
+import { formatDistance } from '../utils/haversine';
+
+/**
+ * MapScreen — Layar utama peta darurat medis.
+ *
+ * Separation of Concerns:
+ * - Data fetching/tracking: useLocationTracking (hook)
+ * - State management: useLocationStore (Zustand)
+ * - Presentasi: komponen ini + sub-komponen marker
+ */
+const MapScreen: React.FC = () => {
+  const mapRef = useRef<MapView>(null);
+
+  // ── Precision Selectors — hanya subscribe ke slice yang dibutuhkan ──
+  const userLocation = useLocationStore(selectUserLocation);
+  const isPanicActive = useLocationStore(selectIsPanicActive);
+  const nearbyAmbulances = useLocationStore(selectNearbyAmbulances);
+  const nearbyHospitals = useLocationStore(selectNearbyHospitals);
+  const nearestAmbulance = useLocationStore(selectNearestAmbulance);
+  const nearestHospital = useLocationStore(selectNearestHospital);
+  const isTracking = useLocationStore(selectIsTracking);
+  const locationError = useLocationStore(selectLocationError);
+
+  const setTrackingMode = useLocationStore((s) => s.setTrackingMode);
+  const activatePanic = useLocationStore((s) => s.activatePanic);
+  const deactivatePanic = useLocationStore((s) => s.deactivatePanic);
+
+  // ── Hook tracking lokasi ──────────────────────────────────
+  const { startTracking } = useLocationTracking();
+
+  // Mulai tracking saat komponen mount
+  useEffect(() => {
+    setTrackingMode('NORMAL');
+    // Cleanup dihandle di dalam useLocationTracking
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Animasi kamera peta ke lokasi pengguna ────────────────
+  useEffect(() => {
+    if (userLocation && mapRef.current && !isPanicActive) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: userLocation.latitude,
+          longitude: userLocation.longitude,
+          ...MAP_CONFIG.DEFAULT_DELTA,
+        },
+        500 // durasi animasi 500ms
+      );
+    }
+  }, [userLocation?.latitude, userLocation?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Zoom ke lokasi saat Panic aktif
+  useEffect(() => {
+    if (isPanicActive && userLocation && mapRef.current) {
+      mapRef.current.animateToRegion(
+        {
+          latitude: userLocation.latitude,
+          longitude: userLocation.longitude,
+          ...MAP_CONFIG.EMERGENCY_DELTA,
+        },
+        300
+      );
+    }
+  }, [isPanicActive]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // ── Handler Panic Button ──────────────────────────────────
+  const handlePanicPress = useCallback(() => {
+    if (isPanicActive) {
+      // Konfirmasi nonaktifkan panic
+      Alert.alert(
+        'Nonaktifkan Mode Darurat?',
+        'Apakah Anda yakin kondisi darurat sudah teratasi?',
+        [
+          { text: 'Batal', style: 'cancel' },
+          {
+            text: 'Ya, Nonaktifkan',
+            style: 'destructive',
+            onPress: () => {
+              deactivatePanic();
+              Vibration.cancel();
+            },
+          },
+        ]
+      );
+    } else {
+      // Aktifkan panic
+      activatePanic();
+      // Vibrasi pola SOS (3x pendek, 3x panjang, 3x pendek)
+      Vibration.vibrate([0, 200, 100, 200, 100, 200, 300, 500, 300, 500, 300, 500, 300, 200, 100, 200, 100, 200]);
+
+      Alert.alert(
+        '🚨 MODE DARURAT AKTIF',
+        `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
+          `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit\n\n` +
+          `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
+        [
+          {
+            text: `Hubungi ${EMERGENCY_NUMBERS.AMBULANCE}`,
+            onPress: () => {
+              // Pada implementasi nyata: Linking.openURL(`tel:${EMERGENCY_NUMBERS.AMBULANCE}`)
+              Alert.alert('Memanggil 119...');
+            },
+          },
+          { text: 'Tutup', style: 'cancel' },
+        ]
+      );
+    }
+  }, [isPanicActive, activatePanic, deactivatePanic, nearestAmbulance]);
+
+  // ── Handler Marker ────────────────────────────────────────
+  const handleAmbulancePress = useCallback((ambulance: AmbulanceUnit) => {
+    // Callout sudah ditampilkan otomatis oleh react-native-maps
+    // Handler ini bisa digunakan untuk navigasi/aksi lanjutan
+  }, []);
+
+  const handleHospitalPress = useCallback((hospital: Hospital) => {
+    // Handler untuk aksi saat marker rumah sakit ditekan
+  }, []);
+
+  // ── Region awal peta ──────────────────────────────────────
+  const initialRegion = useMemo<Region>(
+    () => ({
+      latitude: userLocation?.latitude ?? MAP_CONFIG.DEFAULT_LOCATION.latitude,
+      longitude: userLocation?.longitude ?? MAP_CONFIG.DEFAULT_LOCATION.longitude,
+      ...MAP_CONFIG.DEFAULT_DELTA,
+    }),
+    [] // hanya dihitung sekali saat mount
+  );
+
+  // ── Render marker ambulans (memoized) ─────────────────────
+  const ambulanceMarkers = useMemo(
+    () =>
+      nearbyAmbulances.map((amb) => (
+        <AmbulanceMarker
+          key={amb.id}
+          ambulance={amb}
+          onPress={handleAmbulancePress}
+        />
+      )),
+    [nearbyAmbulances, handleAmbulancePress]
+  );
+
+  // ── Render marker rumah sakit (memoized) ──────────────────
+  const hospitalMarkers = useMemo(
+    () =>
+      nearbyHospitals.map((hosp) => (
+        <HospitalMarker
+          key={hosp.id}
+          hospital={hosp}
+          showGeofence
+          onPress={handleHospitalPress}
+        />
+      )),
+    [nearbyHospitals, handleHospitalPress]
+  );
+
+  return (
+    <SafeAreaView style={styles.container}>
+      {/* ── Header ── */}
+      <View style={[styles.header, isPanicActive && styles.headerPanic]}>
+        <View>
+          <Text style={styles.headerTitle}>
+            {isPanicActive ? '🚨 MODE DARURAT' : '🏥 Smart Health'}
+          </Text>
+          <Text style={styles.headerSubtitle}>
+            {isTracking
+              ? isPanicActive
+                ? 'Menghubungi layanan darurat...'
+                : 'Tracking aktif • Memantau lokasi'
+              : 'Memulai layanan lokasi...'}
+          </Text>
+        </View>
+        {/* Indikator tracking */}
+        <View style={[styles.trackingDot, { backgroundColor: isTracking ? COLORS.success : COLORS.textDisabled }]} />
+      </View>
+
+      {/* ── Error Banner ── */}
+      {locationError && (
+        <View style={styles.errorBanner}>
+          <Text style={styles.errorText}>⚠️ {locationError}</Text>
+        </View>
+      )}
+
+      {/* ── Peta Interaktif ── */}
+      <MapView
+        ref={mapRef}
+        style={styles.map}
+        provider={PROVIDER_GOOGLE}
+        initialRegion={initialRegion}
+        showsUserLocation={false}   // Gunakan custom marker
+        showsMyLocationButton={false}
+        showsCompass
+        showsScale
+        mapType="standard"
+        toolbarEnabled={false}
+      >
+        {/* Marker lokasi pengguna */}
+        {userLocation && (
+          <UserLocationMarker
+            location={userLocation}
+            isPanicActive={isPanicActive}
+            heading={userLocation.heading}
+          />
+        )}
+
+        {/* Marker ambulans terdekat */}
+        {ambulanceMarkers}
+
+        {/* Marker rumah sakit + geofencing */}
+        {hospitalMarkers}
+      </MapView>
+
+      {/* ── Tombol Kembali ke Lokasi ── */}
+      <TouchableOpacity
+        style={styles.myLocationButton}
+        onPress={() => {
+          if (userLocation && mapRef.current) {
+            mapRef.current.animateToRegion(
+              {
+                latitude: userLocation.latitude,
+                longitude: userLocation.longitude,
+                ...(isPanicActive
+                  ? MAP_CONFIG.EMERGENCY_DELTA
+                  : MAP_CONFIG.DEFAULT_DELTA),
+              },
+              500
+            );
+          }
+        }}
+        accessibilityLabel="Kembali ke lokasi saya"
+      >
+        <Text style={styles.myLocationIcon}>📍</Text>
+      </TouchableOpacity>
+
+      {/* ── Info Card Ambulans Terdekat ── */}
+      {nearestAmbulance && (
+        <View style={styles.infoCard}>
+          <View style={styles.infoCardHeader}>
+            <Text style={styles.infoCardLabel}>🚑 Ambulans Terdekat</Text>
+            <Text style={styles.infoCardDistance}>
+              {formatDistance(nearestAmbulance.distanceKm)}
+            </Text>
+          </View>
+          <Text style={styles.infoCardHospital}>{nearestAmbulance.hospitalName}</Text>
+          <View style={styles.infoCardRow}>
+            <Text style={styles.infoCardDetail}>
+              ⏱ {nearestAmbulance.estimatedArrivalMinutes} menit
+            </Text>
+            <Text style={styles.infoCardDetail}>
+              🚘 {nearestAmbulance.plateNumber}
+            </Text>
+            <View
+              style={[
+                styles.availableBadge,
+                {
+                  backgroundColor:
+                    nearestAmbulance.status === 'AVAILABLE'
+                      ? COLORS.success
+                      : COLORS.warning,
+                },
+              ]}
+            >
+              <Text style={styles.availableText}>
+                {nearestAmbulance.status === 'AVAILABLE' ? 'Tersedia' : 'Sibuk'}
+              </Text>
+            </View>
+          </View>
+        </View>
+      )}
+
+      {/* ── Info Card Rumah Sakit Terdekat ── */}
+      {nearestHospital && (
+        <View style={[styles.infoCard, styles.hospitalCard]}>
+          <View style={styles.infoCardHeader}>
+            <Text style={styles.infoCardLabel}>
+              {nearestHospital.isInsideGeofence ? '🔴 ' : ''}🏥 RS Terdekat
+            </Text>
+            <Text style={styles.infoCardDistance}>
+              {formatDistance(nearestHospital.distanceKm)}
+            </Text>
+          </View>
+          <Text style={styles.infoCardHospital}>{nearestHospital.name}</Text>
+          <View style={styles.infoCardRow}>
+            <Text style={styles.infoCardDetail}>
+              🛏 {nearestHospital.availableBeds} bed tersedia
+            </Text>
+            {nearestHospital.hasICU && (
+              <View style={[styles.availableBadge, { backgroundColor: COLORS.primary }]}>
+                <Text style={styles.availableText}>ICU</Text>
+              </View>
+            )}
+            {nearestHospital.hasTraumaCenter && (
+              <View style={[styles.availableBadge, { backgroundColor: COLORS.accent }]}>
+                <Text style={styles.availableText}>Trauma</Text>
+              </View>
+            )}
+          </View>
+        </View>
+      )}
+
+      {/* ── ONE-TAP PANIC BUTTON ── */}
+      <TouchableOpacity
+        style={[styles.panicButton, isPanicActive && styles.panicButtonActive]}
+        onPress={handlePanicPress}
+        activeOpacity={0.8}
+        accessibilityLabel={isPanicActive ? 'Nonaktifkan mode darurat' : 'Aktifkan mode darurat'}
+        accessibilityRole="button"
+      >
+        <Text style={styles.panicButtonIcon}>{isPanicActive ? '✅' : '🆘'}</Text>
+        <Text style={styles.panicButtonText}>
+          {isPanicActive ? 'BATALKAN\nDARURAT' : 'PANIC\nBUTTON'}
+        </Text>
+      </TouchableOpacity>
+    </SafeAreaView>
+  );
+};
+
+const styles = StyleSheet.create({
+  container: {
+    flex: 1,
+    backgroundColor: COLORS.background,
+  },
+
+  // Header
+  header: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    backgroundColor: COLORS.surface,
+    borderBottomWidth: 1,
+    borderBottomColor: COLORS.border,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+  },
+  headerPanic: {
+    backgroundColor: COLORS.panicBackground,
+    borderBottomColor: COLORS.primary,
+  },
+  headerTitle: {
+    fontSize: 18,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+  },
+  headerSubtitle: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 2,
+  },
+  trackingDot: {
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+  },
+
+  // Error
+  errorBanner: {
+    backgroundColor: COLORS.warning,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+  },
+  errorText: {
+    color: COLORS.textPrimary,
+    fontSize: 13,
+    fontWeight: '500',
+  },
+
+  // Map
+  map: {
+    flex: 1,
+  },
+
+  // My Location Button
+  myLocationButton: {
+    position: 'absolute',
+    right: 16,
+    bottom: 300,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: COLORS.surface,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 4,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+  },
+  myLocationIcon: {
+    fontSize: 20,
+  },
+
+  // Info Cards
+  infoCard: {
+    position: 'absolute',
+    bottom: 180,
+    left: 16,
+    right: 80,
+    backgroundColor: COLORS.surface,
+    borderRadius: 12,
+    padding: 12,
+    elevation: 6,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 3 },
+    shadowOpacity: 0.2,
+    shadowRadius: 6,
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.primary,
+  },
+  hospitalCard: {
+    bottom: 100,
+    borderLeftColor: COLORS.secondary,
+  },
+  infoCardHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  infoCardLabel: {
+    fontSize: 11,
+    color: COLORS.textSecondary,
+    fontWeight: '600',
+    textTransform: 'uppercase',
+    letterSpacing: 0.5,
+  },
+  infoCardDistance: {
+    fontSize: 13,
+    color: COLORS.primary,
+    fontWeight: '700',
+  },
+  infoCardHospital: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+    marginBottom: 6,
+  },
+  infoCardRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  infoCardDetail: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+  },
+  availableBadge: {
+    borderRadius: 8,
+    paddingHorizontal: 7,
+    paddingVertical: 2,
+  },
+  availableText: {
+    color: COLORS.surface,
+    fontSize: 10,
+    fontWeight: '700',
+  },
+
+  // Panic Button
+  panicButton: {
+    position: 'absolute',
+    bottom: 32,
+    alignSelf: 'center',
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: COLORS.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    elevation: 10,
+    shadowColor: COLORS.primary,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.5,
+    shadowRadius: 10,
+    borderWidth: 4,
+    borderColor: COLORS.primaryLight,
+  },
+  panicButtonActive: {
+    backgroundColor: COLORS.success,
+    borderColor: '#A5D6A7',
+    shadowColor: COLORS.success,
+  },
+  panicButtonIcon: {
+    fontSize: 32,
+    marginBottom: 4,
+  },
+  panicButtonText: {
+    color: COLORS.surface,
+    fontSize: 11,
+    fontWeight: '900',
+    textAlign: 'center',
+    letterSpacing: 1,
+  },
+});
+
+export default MapScreen;
+

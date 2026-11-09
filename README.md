@@ -1,0 +1,161 @@
+# Smart Health — Emergency Response System
+## Aplikasi Tanggap Darurat Medis Berbasis LBS (SDG 3: Good Health & Well-Being)
+
+---
+
+## 📋 Deskripsi Proyek
+
+**Smart Health** adalah aplikasi mobile tanggap darurat medis yang menghubungkan korban kecelakaan/darurat medis dengan relawan *first-responder* dan unit ambulans terdekat secara *real-time* berbasis **Location-Based Services (LBS)**.
+
+> **Topik A** — Smart Health & Emergency Response System  
+> **SDG 3**: Good Health & Well-Being  
+> **Mata Kuliah**: Pemrograman Mobile  
+> **Teknologi**: React Native (Expo SDK) + Zustand + react-native-maps + expo-location
+
+---
+
+## 🏗️ Arsitektur Sistem
+
+```
+Smart Health/
+├── app/                          # Expo Router (entry points)
+│   ├── _layout.tsx               # Root layout
+│   └── index.tsx                 # Main entry → MapScreen
+├── src/
+│   ├── types/index.ts            # Global TypeScript types
+│   ├── constants/index.ts        # Warna, konfigurasi, pesan
+│   ├── store/
+│   │   └── locationStore.ts      # Zustand UDF Store (Single Source of Truth)
+│   ├── hooks/
+│   │   └── useLocationTracking.ts # Custom Hook — Adaptive distanceInterval
+│   ├── utils/
+│   │   ├── haversine.ts          # Formulasi Haversine & komputasi spasial
+│   │   └── mockData.ts           # Data mock ambulans & rumah sakit
+│   ├── components/
+│   │   └── map/
+│   │       ├── AmbulanceMarker.tsx   # Custom marker ambulans
+│   │       ├── HospitalMarker.tsx    # Custom marker RS + geofencing
+│   │       └── UserLocationMarker.tsx # Marker lokasi pengguna + animasi
+│   └── screens/
+│       └── MapScreen.tsx         # Layar peta utama (Milestone 1)
+├── __tests__/
+│   ├── haversine.test.ts         # Unit test kalkulasi Haversine
+│   └── locationStore.test.ts     # Unit test Zustand store
+├── app.json                      # Konfigurasi Expo
+├── package.json
+├── tsconfig.json
+└── babel.config.js
+```
+
+### Pola Arsitektur: UDF (Unidirectional Data Flow)
+
+```
+User Action
+    ↓
+Zustand Action (store/locationStore.ts)
+    ↓
+State Update (Single Source of Truth)
+    ↓
+Precision Selector → UI Re-render (hanya komponen yang subscribe)
+```
+
+---
+
+## 🎯 Milestone 1 — Deliverables (Pertemuan 9)
+
+**Sub-CPMK 7**: Mahasiswa mampu mengintegrasikan layanan berbasis lokasi (LBS), pemetaan interaktif, dan komputasi spasial pada aplikasi mobile.
+
+| # | Deliverable | File | Status |
+|---|-------------|------|--------|
+| 1 | Konfigurasi `react-native-maps` & `expo-location` | `app.json`, `package.json`, `MapScreen.tsx` | ✅ |
+| 2 | Custom Hook `useLocationTracking` (distanceInterval adaptif) | `src/hooks/useLocationTracking.ts` | ✅ |
+| 3 | Custom Markers + Kalkulasi Haversine | `src/components/map/`, `src/utils/haversine.ts` | ✅ |
+
+---
+
+## ⚙️ Panduan Instalasi & Menjalankan
+
+### Prasyarat
+- Node.js ≥ 18
+- Expo CLI (`npm install -g expo-cli`)
+- Expo Go App di smartphone (Android/iOS)
+
+### Langkah Instalasi
+
+```bash
+# 1. Clone repository
+git clone <url-repository>
+cd "Smart Health"
+
+# 2. Install dependencies
+npm install
+
+# 3. Jalankan development server
+npx expo start
+
+# 4. Scan QR code dengan Expo Go app
+```
+
+### Menjalankan Tests
+
+```bash
+npm test
+```
+
+---
+
+## 🔑 Fitur Utama (Milestone 1)
+
+### 1. Tracking Lokasi Adaptif
+Hook `useLocationTracking` menggunakan `distanceInterval` yang adaptif berdasarkan situasi:
+- **IDLE**: 50 meter / 30 detik (hemat baterai)
+- **NORMAL**: 10 meter / 5 detik (penggunaan sehari-hari)
+- **EMERGENCY**: 1 meter / 1 detik (presisi maksimal saat darurat)
+
+### 2. Formulasi Haversine
+Kalkulasi jarak lurus antara dua koordinat GPS menggunakan formula:
+
+```
+a = sin²(Δlat/2) + cos(lat₁)·cos(lat₂)·sin²(Δlon/2)
+c = 2·atan2(√a, √(1−a))
+d = R·c     (R = 6371 km)
+```
+
+### 3. Geofencing Rumah Sakit
+Lingkaran geofencing radius **5 km** di sekitar setiap rumah sakit. Saat pengguna masuk zona, marker berubah warna dan notifikasi muncul.
+
+### 4. One-Tap Panic Button
+Tombol besar di tengah bawah layar — satu ketukan langsung:
+- Mengubah tracking ke mode **EMERGENCY** (distanceInterval: 1m)
+- Mengaktifkan animasi pulse merah
+- Menampilkan info ambulans terdekat & ETA
+- Menghubungi nomor darurat 119
+
+---
+
+## 👥 Pembagian Peran Kelompok
+
+| Peran | Fokus |
+|-------|-------|
+| **Anggota 1** — Lead System Architect | Zustand UDF Store, arsitektur global, TypeScript types |
+| **Anggota 2** — Lead Frontend Specialist | UI MapScreen, komponen marker, styling |
+| **Anggota 3** — Lead Spatial/LBS Engineer | Haversine, Geofencing, expo-location integration |
+
+---
+
+## 📦 Dependencies Utama
+
+| Package | Versi | Fungsi |
+|---------|-------|--------|
+| `expo` | ~52.0.0 | Framework React Native |
+| `react-native-maps` | 1.18.0 | Peta interaktif |
+| `expo-location` | ~18.0.0 | LBS & GPS tracking |
+| `zustand` | ^5.0.0 | State management (UDF) |
+| `expo-secure-store` | ~14.0.0 | Enkripsi data sensitif (Milestone 2) |
+| `rxjs` | ^7.8.1 | Reactive pipeline (Milestone 3) |
+
+---
+
+*Dikerjakan dengan Antigravity IDE — AI Vibe Coding Engine*  
+*Nilai AIK: Ikhlas, Itqan (cermat & sempurna), Amanah*
+

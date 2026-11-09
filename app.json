@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "Smart Health",
+    "slug": "smart-health",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/splash.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#E53935"
+    },
+    "assetBundlePatterns": [
+      "**/*"
+    ],
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.smarthealth.app",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Smart Health membutuhkan akses lokasi untuk menemukan ambulans dan rumah sakit terdekat.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "Smart Health membutuhkan akses lokasi latar belakang untuk memantau kondisi darurat secara real-time."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#E53935"
+      },
+      "package": "com.smarthealth.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-location",
+        {
+          "locationAlwaysAndWhenInUsePermission": "Smart Health membutuhkan akses lokasi untuk menemukan layanan darurat terdekat.",
+          "locationWhenInUsePermission": "Smart Health membutuhkan akses lokasi untuk menemukan ambulans dan rumah sakit terdekat.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": true
+        }
+      ]
+    ],
+    "scheme": "smart-health",
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}
+
