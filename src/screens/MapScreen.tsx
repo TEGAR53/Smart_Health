@@ -228,33 +228,66 @@ const MapScreen: React.FC = () => {
       )}
 
       {/* ── Peta Interaktif ── */}
-      <MapView
-        ref={mapRef}
-        style={styles.map}
-        provider={PROVIDER_GOOGLE}
-        initialRegion={initialRegion}
-        showsUserLocation={false}   // Gunakan custom marker
-        showsMyLocationButton={false}
-        showsCompass
-        showsScale
-        mapType="standard"
-        toolbarEnabled={false}
-      >
-        {/* Marker lokasi pengguna */}
-        {userLocation && (
-          <UserLocationMarker
-            location={userLocation}
-            isPanicActive={isPanicActive}
-            heading={userLocation.heading}
-          />
-        )}
+      {Platform.OS === 'web' ? (
+        <View style={styles.webMapContainer}>
+          <View style={styles.webMapHeader}>
+            <Text style={styles.webMapTitle}>🗺️ Peta Interaktif (Web Simulation Mode)</Text>
+            <Text style={styles.webMapSubtitle}>
+              Koordinat Anda: {userLocation?.latitude.toFixed(4) ?? -6.2088}, {userLocation?.longitude.toFixed(4) ?? 106.8456}
+            </Text>
+          </View>
 
-        {/* Marker ambulans terdekat */}
-        {ambulanceMarkers}
+          {/* List Unit Terdekat di Web */}
+          <ScrollView style={styles.webList} contentContainerStyle={styles.webListContent}>
+            <Text style={styles.sectionHeader}>🚑 Unit Ambulans di Sekitar ({nearbyAmbulances.length})</Text>
+            {nearbyAmbulances.map((amb) => (
+              <View key={amb.id} style={styles.webCard}>
+                <View style={styles.webCardRow}>
+                  <Text style={styles.webCardTitle}>🚑 {amb.hospitalName}</Text>
+                  <Text style={styles.webCardBadge}>{amb.status}</Text>
+                </View>
+                <Text style={styles.webCardSubtitle}>Pengemudi: {amb.driverName} • Plat: {amb.plateNumber}</Text>
+                <Text style={styles.webCardDistance}>📍 {formatDistance(amb.distanceKm)} • ⏱ {amb.estimatedArrivalMinutes} menit tiba</Text>
+              </View>
+            ))}
 
-        {/* Marker rumah sakit + geofencing */}
-        {hospitalMarkers}
-      </MapView>
+            <Text style={[styles.sectionHeader, { marginTop: 16 }]}>🏥 Rumah Sakit & Faskes Terdekat ({nearbyHospitals.length})</Text>
+            {nearbyHospitals.map((hosp) => (
+              <View key={hosp.id} style={[styles.webCard, hosp.isInsideGeofence && styles.webCardGeofence]}>
+                <View style={styles.webCardRow}>
+                  <Text style={styles.webCardTitle}>🏥 {hosp.name}</Text>
+                  {hosp.isInsideGeofence && <Text style={styles.geofenceTag}>🚨 Dalam Radius Geofence</Text>}
+                </View>
+                <Text style={styles.webCardSubtitle}>{hosp.address}</Text>
+                <Text style={styles.webCardDistance}>📍 {formatDistance(hosp.distanceKm)} • 🛏 {hosp.availableBeds} ranjang • 📞 {hosp.phone}</Text>
+              </View>
+            ))}
+          </ScrollView>
+        </View>
+      ) : (
+        <MapView
+          ref={mapRef}
+          style={styles.map}
+          provider={PROVIDER_GOOGLE}
+          initialRegion={initialRegion}
+          showsUserLocation={false}
+          showsMyLocationButton={false}
+          showsCompass
+          showsScale
+          mapType="standard"
+          toolbarEnabled={false}
+        >
+          {userLocation && (
+            <UserLocationMarker
+              location={userLocation}
+              isPanicActive={isPanicActive}
+              heading={userLocation.heading}
+            />
+          )}
+          {ambulanceMarkers}
+          {hospitalMarkers}
+        </MapView>
+      )}
 
       {/* ── Tombol Kembali ke Lokasi ── */}
       <TouchableOpacity
@@ -418,6 +451,94 @@ const styles = StyleSheet.create({
   // Map
   map: {
     flex: 1,
+  },
+
+  // Web Styles
+  webMapContainer: {
+    flex: 1,
+    backgroundColor: '#EEF2F6',
+    padding: 16,
+  },
+  webMapHeader: {
+    backgroundColor: COLORS.surface,
+    padding: 16,
+    borderRadius: 12,
+    marginBottom: 16,
+    borderLeftWidth: 4,
+    borderLeftColor: COLORS.primary,
+  },
+  webMapTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  webMapSubtitle: {
+    fontSize: 13,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+  },
+  webList: {
+    flex: 1,
+  },
+  webListContent: {
+    paddingBottom: 160,
+  },
+  sectionHeader: {
+    fontSize: 16,
+    fontWeight: '800',
+    color: COLORS.textPrimary,
+    marginBottom: 10,
+  },
+  webCard: {
+    backgroundColor: COLORS.surface,
+    padding: 14,
+    borderRadius: 10,
+    marginBottom: 10,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  webCardGeofence: {
+    borderColor: COLORS.primary,
+    backgroundColor: '#FFF8F8',
+  },
+  webCardRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+  },
+  webCardTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: COLORS.textPrimary,
+  },
+  webCardBadge: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.success,
+    backgroundColor: '#E8F5E9',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  geofenceTag: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: COLORS.primary,
+    backgroundColor: '#FFEBEE',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  webCardSubtitle: {
+    fontSize: 12,
+    color: COLORS.textSecondary,
+    marginTop: 4,
+  },
+  webCardDistance: {
+    fontSize: 13,
+    fontWeight: '600',
+    color: COLORS.secondary,
+    marginTop: 6,
   },
 
   // My Location Button
