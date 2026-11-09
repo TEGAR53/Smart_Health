@@ -4,9 +4,11 @@
 // Milestone 1: Validasi State Management
 // ============================================================
 
-import { act } from '@testing-library/react-native';
 import { useLocationStore } from '../src/store/locationStore';
 import { UserLocation } from '../src/types';
+
+// Helper act untuk sync store execution tanpa ketergantungan react renderer
+const act = (fn: () => void) => fn();
 
 // Helper: reset store ke initial state sebelum setiap test
 const resetStore = () => {
