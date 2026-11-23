@@ -12,7 +12,7 @@
 // - Info card ambulans terdekat
 // ============================================================
 
-import React, { useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -42,6 +42,7 @@ import {
 import AmbulanceMarker from '../components/map/AmbulanceMarker';
 import HospitalMarker from '../components/map/HospitalMarker';
 import UserLocationMarker from '../components/map/UserLocationMarker';
+import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 
 import { AmbulanceUnit, Hospital } from '../types';
 import { COLORS, MAP_CONFIG, EMERGENCY_NUMBERS } from '../constants';
@@ -57,6 +58,7 @@ import { formatDistance } from '../utils/haversine';
  */
 const MapScreen: React.FC = () => {
   const mapRef = useRef<MapView>(null);
+  const [vaultVisible, setVaultVisible] = useState<boolean>(false);
 
   // ── Precision Selectors — hanya subscribe ke slice yang dibutuhkan ──
   const userLocation = useLocationStore(selectUserLocation);
@@ -204,7 +206,7 @@ const MapScreen: React.FC = () => {
     <SafeAreaView style={styles.container}>
       {/* ── Header ── */}
       <View style={[styles.header, isPanicActive && styles.headerPanic]}>
-        <View>
+        <View style={styles.headerLeft}>
           <Text style={styles.headerTitle}>
             {isPanicActive ? '🚨 MODE DARURAT' : '🏥 Smart Health'}
           </Text>
@@ -216,8 +218,19 @@ const MapScreen: React.FC = () => {
               : 'Memulai layanan lokasi...'}
           </Text>
         </View>
-        {/* Indikator tracking */}
-        <View style={[styles.trackingDot, { backgroundColor: isTracking ? COLORS.success : COLORS.textDisabled }]} />
+
+        {/* Action Vault & Tracking Indicator */}
+        <View style={styles.headerRight}>
+          <TouchableOpacity
+            style={styles.vaultHeaderBtn}
+            onPress={() => setVaultVisible(true)}
+            accessibilityLabel="Buka Rekam Medis & Brankas Aman"
+          >
+            <Text style={styles.vaultHeaderBtnIcon}>🛡️</Text>
+            <Text style={styles.vaultHeaderBtnText}>Medis</Text>
+          </TouchableOpacity>
+          <View style={[styles.trackingDot, { backgroundColor: isTracking ? COLORS.success : COLORS.textDisabled }]} />
+        </View>
       </View>
 
       {/* ── Error Banner ── */}
@@ -390,6 +403,12 @@ const MapScreen: React.FC = () => {
           {isPanicActive ? 'BATALKAN\nDARURAT' : 'PANIC\nBUTTON'}
         </Text>
       </TouchableOpacity>
+
+      {/* ── Milestone 2: Medical Vault Modal ── */}
+      <MedicalVaultModal
+        visible={vaultVisible}
+        onClose={() => setVaultVisible(false)}
+      />
     </SafeAreaView>
   );
 };
@@ -429,6 +448,33 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
     marginTop: 2,
+  },
+  headerLeft: {
+    flex: 1,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  vaultHeaderBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#E3F2FD',
+    borderWidth: 1,
+    borderColor: '#90CAF9',
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 20,
+    gap: 4,
+  },
+  vaultHeaderBtnIcon: {
+    fontSize: 13,
+  },
+  vaultHeaderBtnText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: COLORS.secondary,
   },
   trackingDot: {
     width: 10,

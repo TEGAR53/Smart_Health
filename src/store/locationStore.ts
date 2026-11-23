@@ -1,27 +1,27 @@
 // ============================================================
 // src/store/locationStore.ts
-// Zustand UDF Store — LBS & Location State Management
-// Milestone 1: Arsitektur Global State (Single Source of Truth)
+// Zustand UDF Store — Terpadu (Milestone 1 + Milestone 2)
 //
-// Pola UDF (Unidirectional Data Flow):
-//   Action → Store → Selector → UI
-// Tidak ada Direct State Mutation dari luar store.
+// Prinsip Zustand UDF:
+// 1. Single Source of Truth
+// 2. Precision Selectors (cegah unnecessary re-renders)
+// 3. Immutability (no direct state mutation)
 // ============================================================
 
 import { create } from 'zustand';
-import { LocationState, UserLocation, TrackingMode, AmbulanceUnit, Hospital } from '../types';
+import {
+  AppState,
+  UserLocation,
+  TrackingMode,
+  AmbulanceUnit,
+  Hospital,
+  MedicalProfile,
+  EmergencyContact,
+  MedicalDocument,
+} from '../types';
 
-/**
- * locationStore — store tunggal untuk semua state LBS & peta.
- *
- * Prinsip Zustand UDF yang diterapkan:
- * 1. Single Source of Truth: semua state lokasi terpusat di sini.
- * 2. Precision Selectors: komponen hanya subscribe ke slice yang dibutuhkan
- *    (cegah re-render tidak perlu).
- * 3. No Direct Mutation: perubahan state hanya lewat action yang terdefinisi.
- */
-export const useLocationStore = create<LocationState>((set) => ({
-  // ── Initial State ──────────────────────────────────────────
+export const useAppStore = create<AppState>((set) => ({
+  // ── Initial State M1 (LBS & Mapping) ───────────────────────
   userLocation: null,
   trackingMode: 'IDLE',
   isTracking: false,
@@ -33,63 +33,42 @@ export const useLocationStore = create<LocationState>((set) => ({
   isPanicActive: false,
   panicTimestamp: null,
 
-  // ── Actions ───────────────────────────────────────────────
+  // ── Initial State M2 (Secure & Scoped Storage) ────────────
+  medicalProfile: null,
+  emergencyContacts: [],
+  medicalDocuments: [],
+  isSecurityUnlocked: true,
+  isStorageLoading: false,
 
-  /**
-   * Memperbarui lokasi pengguna dari hook useLocationTracking.
-   * Otomatis menghitung nearestAmbulance dari array nearbyAmbulances.
-   */
+  // ── Actions M1 ─────────────────────────────────────────────
   setUserLocation: (location: UserLocation) =>
     set((state) => ({
       userLocation: location,
       locationError: null,
-      // Update jarak terdekat saat lokasi berubah
       nearestAmbulance:
-        state.nearbyAmbulances.length > 0
-          ? state.nearbyAmbulances[0]
-          : null,
+        state.nearbyAmbulances.length > 0 ? state.nearbyAmbulances[0] : null,
       nearestHospital:
-        state.nearbyHospitals.length > 0
-          ? state.nearbyHospitals[0]
-          : null,
+        state.nearbyHospitals.length > 0 ? state.nearbyHospitals[0] : null,
     })),
 
-  /**
-   * Mengubah mode tracking — mengatur distanceInterval adaptif.
-   * EMERGENCY → distanceInterval: 1m | NORMAL → 10m | IDLE → 50m
-   */
   setTrackingMode: (mode: TrackingMode) => set({ trackingMode: mode }),
 
-  /** Mengatur status aktif/tidaknya tracking lokasi */
   setIsTracking: (isTracking: boolean) => set({ isTracking }),
 
-  /** Menyimpan pesan error lokasi untuk ditampilkan di UI */
   setLocationError: (error: string | null) => set({ locationError: error }),
 
-  /**
-   * Memperbarui daftar ambulans terdekat (sudah diurutkan by distanceKm).
-   * Precision Selector: nearestAmbulance selalu = index 0.
-   */
   setNearbyAmbulances: (ambulances: AmbulanceUnit[]) =>
     set({
       nearbyAmbulances: ambulances,
       nearestAmbulance: ambulances.length > 0 ? ambulances[0] : null,
     }),
 
-  /**
-   * Memperbarui daftar rumah sakit terdekat (sudah diurutkan by distanceKm).
-   * Precision Selector: nearestHospital selalu = index 0.
-   */
   setNearbyHospitals: (hospitals: Hospital[]) =>
     set({
       nearbyHospitals: hospitals,
       nearestHospital: hospitals.length > 0 ? hospitals[0] : null,
     }),
 
-  /**
-   * Mengaktifkan Panic Mode — mengubah tracking ke EMERGENCY mode
-   * dan mencatat timestamp aktivasi.
-   */
   activatePanic: () =>
     set({
       isPanicActive: true,
@@ -97,28 +76,67 @@ export const useLocationStore = create<LocationState>((set) => ({
       trackingMode: 'EMERGENCY',
     }),
 
-  /**
-   * Menonaktifkan Panic Mode — kembali ke NORMAL tracking.
-   */
   deactivatePanic: () =>
     set({
       isPanicActive: false,
       panicTimestamp: null,
       trackingMode: 'NORMAL',
     }),
+
+  // ── Actions M2 ─────────────────────────────────────────────
+  setMedicalProfile: (profile: MedicalProfile | null) =>
+    set({ medicalProfile: profile }),
+
+  setEmergencyContacts: (contacts: EmergencyContact[]) =>
+    set({ emergencyContacts: contacts }),
+
+  addEmergencyContact: (contact: EmergencyContact) =>
+    set((state) => ({
+      emergencyContacts: [contact, ...state.emergencyContacts],
+    })),
+
+  removeEmergencyContact: (id: string) =>
+    set((state) => ({
+      emergencyContacts: state.emergencyContacts.filter((c) => c.id !== id),
+    })),
+
+  setMedicalDocuments: (docs: MedicalDocument[]) =>
+    set({ medicalDocuments: docs }),
+
+  addMedicalDocument: (doc: MedicalDocument) =>
+    set((state) => ({
+      medicalDocuments: [doc, ...state.medicalDocuments],
+    })),
+
+  removeMedicalDocument: (id: string) =>
+    set((state) => ({
+      medicalDocuments: state.medicalDocuments.filter((d) => d.id !== id),
+    })),
+
+  setSecurityUnlocked: (unlocked: boolean) =>
+    set({ isSecurityUnlocked: unlocked }),
+
+  setStorageLoading: (loading: boolean) =>
+    set({ isStorageLoading: loading }),
 }));
 
-// ── Precision Selectors ────────────────────────────────────
-// Gunakan selector ini di komponen untuk mencegah re-render berlebihan.
-// Contoh: const userLocation = useLocationStore(selectUserLocation);
+// Backward compatibility alias
+export const useLocationStore = useAppStore;
 
-export const selectUserLocation = (state: LocationState) => state.userLocation;
-export const selectTrackingMode = (state: LocationState) => state.trackingMode;
-export const selectIsTracking = (state: LocationState) => state.isTracking;
-export const selectIsPanicActive = (state: LocationState) => state.isPanicActive;
-export const selectNearbyAmbulances = (state: LocationState) => state.nearbyAmbulances;
-export const selectNearestAmbulance = (state: LocationState) => state.nearestAmbulance;
-export const selectNearbyHospitals = (state: LocationState) => state.nearbyHospitals;
-export const selectNearestHospital = (state: LocationState) => state.nearestHospital;
-export const selectLocationError = (state: LocationState) => state.locationError;
+// ── Precision Selectors ──────────────────────────────────────
+export const selectUserLocation = (state: AppState) => state.userLocation;
+export const selectTrackingMode = (state: AppState) => state.trackingMode;
+export const selectIsTracking = (state: AppState) => state.isTracking;
+export const selectIsPanicActive = (state: AppState) => state.isPanicActive;
+export const selectNearbyAmbulances = (state: AppState) => state.nearbyAmbulances;
+export const selectNearestAmbulance = (state: AppState) => state.nearestAmbulance;
+export const selectNearbyHospitals = (state: AppState) => state.nearbyHospitals;
+export const selectNearestHospital = (state: AppState) => state.nearestHospital;
+export const selectLocationError = (state: AppState) => state.locationError;
 
+// Selectors M2
+export const selectMedicalProfile = (state: AppState) => state.medicalProfile;
+export const selectEmergencyContacts = (state: AppState) => state.emergencyContacts;
+export const selectMedicalDocuments = (state: AppState) => state.medicalDocuments;
+export const selectIsSecurityUnlocked = (state: AppState) => state.isSecurityUnlocked;
+export const selectIsStorageLoading = (state: AppState) => state.isStorageLoading;

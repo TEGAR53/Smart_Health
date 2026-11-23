@@ -16,6 +16,7 @@ module.exports = {
     '^@components/(.*)$': '<rootDir>/src/components/$1',
     '^@constants/(.*)$': '<rootDir>/src/constants/$1',
   },
+  setupFiles: ['<rootDir>/jest.setup.js'],
   testMatch: [
     '**/__tests__/**/*.(test|spec).[jt]s?(x)',
   ],

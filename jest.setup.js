@@ -1,0 +1,89 @@
+// Setup globals for Jest environment
+global.__DEV__ = true;
+
+// Mock react-native ringan untuk test runner Node.js
+jest.mock('react-native', () => ({
+  Platform: {
+    OS: 'android',
+    select: (objs) => objs.android || objs.default,
+  },
+  Alert: {
+    alert: jest.fn(),
+  },
+  Linking: {
+    openSettings: jest.fn(),
+    openURL: jest.fn(),
+  },
+  StyleSheet: {
+    create: (styles) => styles,
+  },
+  View: 'View',
+  Text: 'Text',
+  TouchableOpacity: 'TouchableOpacity',
+  ScrollView: 'ScrollView',
+  Modal: 'Modal',
+  TextInput: 'TextInput',
+  Image: 'Image',
+  ActivityIndicator: 'ActivityIndicator',
+  Vibration: {
+    vibrate: jest.fn(),
+    cancel: jest.fn(),
+  },
+}));
+
+// Mock expo-secure-store
+const mockSecureStoreMemory = new Map();
+
+jest.mock('expo-secure-store', () => ({
+  AFTER_FIRST_UNLOCK: 'AFTER_FIRST_UNLOCK',
+  setItemAsync: jest.fn(async (key, value) => {
+    mockSecureStoreMemory.set(key, value);
+    return true;
+  }),
+  getItemAsync: jest.fn(async (key) => {
+    return mockSecureStoreMemory.get(key) || null;
+  }),
+  deleteItemAsync: jest.fn(async (key) => {
+    mockSecureStoreMemory.delete(key);
+    return true;
+  }),
+}));
+
+// Mock expo-file-system/legacy
+const mockFileVaultFiles = new Map();
+
+jest.mock('expo-file-system/legacy', () => ({
+  documentDirectory: 'file:///data/user/0/com.smarthealth.app/files/',
+  getInfoAsync: jest.fn(async (uri) => {
+    if (mockFileVaultFiles.has(uri)) {
+      return { exists: true, isDirectory: false, size: 2048 };
+    }
+    return { exists: true, isDirectory: true };
+  }),
+  makeDirectoryAsync: jest.fn(async () => {}),
+  copyAsync: jest.fn(async ({ from, to }) => {
+    mockFileVaultFiles.set(to, 'mock_content');
+  }),
+  readAsStringAsync: jest.fn(async (uri) => {
+    return mockFileVaultFiles.get(uri) || '[]';
+  }),
+  writeAsStringAsync: jest.fn(async (uri, content) => {
+    mockFileVaultFiles.set(uri, content);
+  }),
+  deleteAsync: jest.fn(async (uri) => {
+    mockFileVaultFiles.delete(uri);
+  }),
+}));
+
+// Mock permissions
+jest.mock('expo-location', () => ({
+  getForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
+  requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+}));
+
+jest.mock('expo-image-picker', () => ({
+  getCameraPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
+  requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  getMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
+  requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+}));

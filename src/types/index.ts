@@ -1,7 +1,7 @@
 // ============================================================
 // src/types/index.ts
 // Global Type Definitions — Smart Health Emergency Response
-// Milestone 1: LBS & Interactive Mapping Engine
+// Milestone 1 (LBS & Mapping) & Milestone 2 (Secure Storage & Scoped Storage)
 // ============================================================
 
 /**
@@ -87,29 +87,91 @@ export interface Hospital {
   hasTraumaCenter: boolean;
 }
 
+// ============================================================
+// MILESTONE 2: SECURE DATA & OFFLINE STORAGE TYPES
+// ============================================================
+
 /**
- * State Zustand untuk modul LBS & Mapping (Milestone 1)
+ * Golongan Darah
  */
-export interface LocationState {
-  // State lokasi pengguna
+export type BloodType = 'A+' | 'A-' | 'B+' | 'B-' | 'AB+' | 'AB-' | 'O+' | 'O-' | 'TIDAK_TAHU';
+
+/**
+ * Rekam Medis Singkat Pengguna (Tersimpan terenkripsi hardware-backed via expo-secure-store)
+ */
+export interface MedicalProfile {
+  nik: string; // Terenkripsi
+  fullName: string;
+  birthDate: string;
+  bloodType: BloodType;
+  allergies: string[]; // Alergi obat/makanan kritis
+  chronicDiseases: string[]; // Riwayat penyakit jantung, asma, diabetes, dll.
+  currentMedications: string[]; // Obat rutin
+  emergencyNotes: string; // Catatan tindakan darurat khusus
+  bpjsNumber?: string;
+  updatedAt: number;
+}
+
+/**
+ * Kontak Darurat Offline-First (Disimpan lokal & terenkripsi)
+ */
+export interface EmergencyContact {
+  id: string;
+  name: string;
+  relation: string; // Keluarga, Pasangan, Rekan Kerja, Dokter Pribadi
+  phoneNumber: string;
+  isPrimary: boolean;
+}
+
+/**
+ * Dokumen / Berkas Medis Sandbox (Disimpan via expo-file-system scoped documentDirectory)
+ */
+export interface MedicalDocument {
+  id: string;
+  fileName: string;
+  fileUri: string; // file:// URI di documentDirectory sandbox
+  fileSize: number;
+  mimeType: string;
+  category: 'KTP' | 'BPJS' | 'HASIL_LAB' | 'RESEP' | 'SURAT_RUJUKAN' | 'LAINNYA';
+  uploadedAt: number;
+  notes?: string;
+}
+
+/**
+ * Tipe Runtime Permission Just-In-Time
+ */
+export type PermissionCategory = 'location' | 'camera' | 'mediaLibrary';
+
+export interface PermissionStatusDetail {
+  granted: boolean;
+  canAskAgain: boolean;
+  status: 'granted' | 'denied' | 'undetermined';
+}
+
+/**
+ * State Zustand Terpadu (Milestone 1 + Milestone 2)
+ */
+export interface AppState {
+  // --- Modul Lokasi & Pemetaan (M1) ---
   userLocation: UserLocation | null;
   trackingMode: TrackingMode;
   isTracking: boolean;
   locationError: string | null;
-
-  // State unit ambulans terdekat
   nearbyAmbulances: AmbulanceUnit[];
   nearestAmbulance: AmbulanceUnit | null;
-
-  // State rumah sakit terdekat
   nearbyHospitals: Hospital[];
   nearestHospital: Hospital | null;
-
-  // State darurat
   isPanicActive: boolean;
   panicTimestamp: number | null;
 
-  // Actions
+  // --- Modul Secure Storage & Scoped Storage (M2) ---
+  medicalProfile: MedicalProfile | null;
+  emergencyContacts: EmergencyContact[];
+  medicalDocuments: MedicalDocument[];
+  isSecurityUnlocked: boolean;
+  isStorageLoading: boolean;
+
+  // --- Actions M1 ---
   setUserLocation: (location: UserLocation) => void;
   setTrackingMode: (mode: TrackingMode) => void;
   setIsTracking: (isTracking: boolean) => void;
@@ -118,5 +180,18 @@ export interface LocationState {
   setNearbyHospitals: (hospitals: Hospital[]) => void;
   activatePanic: () => void;
   deactivatePanic: () => void;
+
+  // --- Actions M2 ---
+  setMedicalProfile: (profile: MedicalProfile | null) => void;
+  setEmergencyContacts: (contacts: EmergencyContact[]) => void;
+  addEmergencyContact: (contact: EmergencyContact) => void;
+  removeEmergencyContact: (id: string) => void;
+  setMedicalDocuments: (docs: MedicalDocument[]) => void;
+  addMedicalDocument: (doc: MedicalDocument) => void;
+  removeMedicalDocument: (id: string) => void;
+  setSecurityUnlocked: (unlocked: boolean) => void;
+  setStorageLoading: (loading: boolean) => void;
 }
 
+// Backward compatibility type alias
+export type LocationState = AppState;

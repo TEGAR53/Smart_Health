@@ -61,15 +61,22 @@ Precision Selector → UI Re-render (hanya komponen yang subscribe)
 
 ---
 
-## 🎯 Milestone 1 — Deliverables (Pertemuan 9)
+## 🎯 Milestone Pengerjaan
 
-**Sub-CPMK 7**: Mahasiswa mampu mengintegrasikan layanan berbasis lokasi (LBS), pemetaan interaktif, dan komputasi spasial pada aplikasi mobile.
+### Milestone 1 — LBS & Interactive Mapping Engine (Pertemuan 9)
+**Sub-CPMK 7**: Integrasi layanan berbasis lokasi (LBS), pemetaan interaktif, dan komputasi spasial pada aplikasi mobile.
+- [x] Konfigurasi `react-native-maps` dan `expo-location`.
+- [x] Custom Hook `useLocationTracking` dengan `distanceInterval` adaptif (1m / 10m / 50m).
+- [x] Custom Markers ambulans & rumah sakit serta kalkulasi jarak lurus menggunakan **Formulasi Haversine**.
 
-| # | Deliverable | File | Status |
-|---|-------------|------|--------|
-| 1 | Konfigurasi `react-native-maps` & `expo-location` | `app.json`, `package.json`, `MapScreen.tsx` | ✅ |
-| 2 | Custom Hook `useLocationTracking` (distanceInterval adaptif) | `src/hooks/useLocationTracking.ts` | ✅ |
-| 3 | Custom Markers + Kalkulasi Haversine | `src/components/map/`, `src/utils/haversine.ts` | ✅ |
+---
+
+### Milestone 2 — Offline-First Architecture & Secure Storage Integration (Pertemuan 10)
+**Sub-CPMK 8**: Penyimpanan terenkripsi hardware-backed dan pengelolaan berkas lokal berbasis Scoped Storage.
+- [x] **Integrasi `expo-secure-store`**: Enkripsi data sensitif (NIK, Nama Lengkap, Golongan Darah, Alergi, Riwayat Penyakit, PIN Keamanan) langsung di Android Keystore / iOS Keychain.
+- [x] **Integrasi `expo-file-system`**: Penanganan dokumen & berkas medis (KTP, BPJS, Resep) dalam direktori `documentDirectory` (Scoped Storage Sandbox) yang terisolasi dari aplikasi lain.
+- [x] **Penanganan Runtime Permissions Just-In-Time (JIT)**: Alur perizinan Lokasi, Kamera, dan Galeri yang hanya diminta secara kontekstual tepat saat fitur bersangkutan digunakan, dilengkapi dialog edukasi izin.
+- [x] **Offline-First Emergency Contacts Hub**: Buku kontak darurat lokal yang dapat diakses seketika saat darurat tanpa koneksi internet.
 
 ---
 
