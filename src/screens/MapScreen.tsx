@@ -28,6 +28,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import useLocationTracking from '../hooks/useLocationTracking';
 import {
+  useAppStore,
   useLocationStore,
   selectUserLocation,
   selectIsPanicActive,
@@ -45,7 +46,7 @@ import UserLocationMarker from '../components/map/UserLocationMarker';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 
 import { AmbulanceUnit, Hospital } from '../types';
-import { COLORS, MAP_CONFIG, EMERGENCY_NUMBERS } from '../constants';
+import { LIGHT_THEME, DARK_THEME, COLORS, MAP_CONFIG, EMERGENCY_NUMBERS } from '../constants';
 import { formatDistance } from '../utils/haversine';
 
 /**
@@ -69,6 +70,8 @@ const MapScreen: React.FC = () => {
   const nearestHospital = useLocationStore(selectNearestHospital);
   const isTracking = useLocationStore(selectIsTracking);
   const locationError = useLocationStore(selectLocationError);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   const setTrackingMode = useLocationStore((s) => s.setTrackingMode);
   const activatePanic = useLocationStore((s) => s.activatePanic);
@@ -203,14 +206,18 @@ const MapScreen: React.FC = () => {
   );
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* ── Header ── */}
-      <View style={[styles.header, isPanicActive && styles.headerPanic]}>
+      <View style={[
+        styles.header,
+        { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
+        isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF1F2', borderBottomColor: colors.primary }
+      ]}>
         <View style={styles.headerLeft}>
-          <Text style={styles.headerTitle}>
+          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
             {isPanicActive ? '🚨 MODE DARURAT' : '🏥 Smart Health'}
           </Text>
-          <Text style={styles.headerSubtitle}>
+          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
             {isTracking
               ? isPanicActive
                 ? 'Menghubungi layanan darurat...'
@@ -222,14 +229,17 @@ const MapScreen: React.FC = () => {
         {/* Action Vault & Tracking Indicator */}
         <View style={styles.headerRight}>
           <TouchableOpacity
-            style={styles.vaultHeaderBtn}
+            style={[
+              styles.vaultHeaderBtn,
+              { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD', borderColor: colors.secondaryLight }
+            ]}
             onPress={() => setVaultVisible(true)}
             accessibilityLabel="Buka Rekam Medis & Brankas Aman"
           >
             <Text style={styles.vaultHeaderBtnIcon}>🛡️</Text>
-            <Text style={styles.vaultHeaderBtnText}>Medis</Text>
+            <Text style={[styles.vaultHeaderBtnText, { color: colors.secondary }]}>Medis</Text>
           </TouchableOpacity>
-          <View style={[styles.trackingDot, { backgroundColor: isTracking ? COLORS.success : COLORS.textDisabled }]} />
+          <View style={[styles.trackingDot, { backgroundColor: isTracking ? colors.success : colors.textDisabled }]} />
         </View>
       </View>
 
@@ -242,37 +252,44 @@ const MapScreen: React.FC = () => {
 
       {/* ── Peta Interaktif ── */}
       {Platform.OS === 'web' ? (
-        <View style={styles.webMapContainer}>
-          <View style={styles.webMapHeader}>
-            <Text style={styles.webMapTitle}>🗺️ Peta Interaktif (Web Simulation Mode)</Text>
-            <Text style={styles.webMapSubtitle}>
+        <View style={[styles.webMapContainer, { backgroundColor: colors.background }]}>
+          <View style={[styles.webMapHeader, { backgroundColor: colors.surfaceCard, borderLeftColor: colors.primary }]}>
+            <Text style={[styles.webMapTitle, { color: colors.textPrimary }]}>🗺️ Peta Interaktif (Web Simulation Mode)</Text>
+            <Text style={[styles.webMapSubtitle, { color: colors.textSecondary }]}>
               Koordinat Anda: {userLocation?.latitude.toFixed(4) ?? -6.2088}, {userLocation?.longitude.toFixed(4) ?? 106.8456}
             </Text>
           </View>
 
           {/* List Unit Terdekat di Web */}
           <ScrollView style={styles.webList} contentContainerStyle={styles.webListContent}>
-            <Text style={styles.sectionHeader}>🚑 Unit Ambulans di Sekitar ({nearbyAmbulances.length})</Text>
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>🚑 Unit Ambulans di Sekitar ({nearbyAmbulances.length})</Text>
             {nearbyAmbulances.map((amb) => (
-              <View key={amb.id} style={styles.webCard}>
+              <View key={amb.id} style={[styles.webCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
                 <View style={styles.webCardRow}>
-                  <Text style={styles.webCardTitle}>🚑 {amb.hospitalName}</Text>
+                  <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>🚑 {amb.hospitalName}</Text>
                   <Text style={styles.webCardBadge}>{amb.status}</Text>
                 </View>
-                <Text style={styles.webCardSubtitle}>Pengemudi: {amb.driverName} • Plat: {amb.plateNumber}</Text>
-                <Text style={styles.webCardDistance}>📍 {formatDistance(amb.distanceKm)} • ⏱ {amb.estimatedArrivalMinutes} menit tiba</Text>
+                <Text style={[styles.webCardSubtitle, { color: colors.textSecondary }]}>Pengemudi: {amb.driverName} • Plat: {amb.plateNumber}</Text>
+                <Text style={[styles.webCardDistance, { color: colors.secondary }]}>📍 {formatDistance(amb.distanceKm)} • ⏱ {amb.estimatedArrivalMinutes} menit tiba</Text>
               </View>
             ))}
 
-            <Text style={[styles.sectionHeader, { marginTop: 16 }]}>🏥 Rumah Sakit & Faskes Terdekat ({nearbyHospitals.length})</Text>
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary, marginTop: 16 }]}>🏥 Rumah Sakit & Faskes Terdekat ({nearbyHospitals.length})</Text>
             {nearbyHospitals.map((hosp) => (
-              <View key={hosp.id} style={[styles.webCard, hosp.isInsideGeofence && styles.webCardGeofence]}>
+              <View
+                key={hosp.id}
+                style={[
+                  styles.webCard,
+                  { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+                  hosp.isInsideGeofence && { borderColor: colors.primary, backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFF8F8' }
+                ]}
+              >
                 <View style={styles.webCardRow}>
-                  <Text style={styles.webCardTitle}>🏥 {hosp.name}</Text>
+                  <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>🏥 {hosp.name}</Text>
                   {hosp.isInsideGeofence && <Text style={styles.geofenceTag}>🚨 Dalam Radius Geofence</Text>}
                 </View>
-                <Text style={styles.webCardSubtitle}>{hosp.address}</Text>
-                <Text style={styles.webCardDistance}>📍 {formatDistance(hosp.distanceKm)} • 🛏 {hosp.availableBeds} ranjang • 📞 {hosp.phone}</Text>
+                <Text style={[styles.webCardSubtitle, { color: colors.textSecondary }]}>{hosp.address}</Text>
+                <Text style={[styles.webCardDistance, { color: colors.secondary }]}>📍 {formatDistance(hosp.distanceKm)} • 🛏 {hosp.availableBeds} ranjang • 📞 {hosp.phone}</Text>
               </View>
             ))}
           </ScrollView>
@@ -288,6 +305,7 @@ const MapScreen: React.FC = () => {
           showsCompass
           showsScale
           mapType="standard"
+          userInterfaceStyle={themeMode}
           toolbarEnabled={false}
         >
           {userLocation && (
@@ -304,7 +322,7 @@ const MapScreen: React.FC = () => {
 
       {/* ── Tombol Kembali ke Lokasi ── */}
       <TouchableOpacity
-        style={styles.myLocationButton}
+        style={[styles.myLocationButton, { backgroundColor: colors.surfaceCard }]}
         onPress={() => {
           if (userLocation && mapRef.current) {
             mapRef.current.animateToRegion(
@@ -326,19 +344,19 @@ const MapScreen: React.FC = () => {
 
       {/* ── Info Card Ambulans Terdekat ── */}
       {nearestAmbulance && (
-        <View style={styles.infoCard}>
+        <View style={[styles.infoCard, { backgroundColor: colors.surfaceCard, borderLeftColor: colors.primary }]}>
           <View style={styles.infoCardHeader}>
-            <Text style={styles.infoCardLabel}>🚑 Ambulans Terdekat</Text>
-            <Text style={styles.infoCardDistance}>
+            <Text style={[styles.infoCardLabel, { color: colors.textSecondary }]}>🚑 Ambulans Terdekat</Text>
+            <Text style={[styles.infoCardDistance, { color: colors.primary }]}>
               {formatDistance(nearestAmbulance.distanceKm)}
             </Text>
           </View>
-          <Text style={styles.infoCardHospital}>{nearestAmbulance.hospitalName}</Text>
+          <Text style={[styles.infoCardHospital, { color: colors.textPrimary }]}>{nearestAmbulance.hospitalName}</Text>
           <View style={styles.infoCardRow}>
-            <Text style={styles.infoCardDetail}>
+            <Text style={[styles.infoCardDetail, { color: colors.textSecondary }]}>
               ⏱ {nearestAmbulance.estimatedArrivalMinutes} menit
             </Text>
-            <Text style={styles.infoCardDetail}>
+            <Text style={[styles.infoCardDetail, { color: colors.textSecondary }]}>
               🚘 {nearestAmbulance.plateNumber}
             </Text>
             <View
@@ -347,8 +365,8 @@ const MapScreen: React.FC = () => {
                 {
                   backgroundColor:
                     nearestAmbulance.status === 'AVAILABLE'
-                      ? COLORS.success
-                      : COLORS.warning,
+                      ? colors.success
+                      : colors.warning,
                 },
               ]}
             >
@@ -362,27 +380,27 @@ const MapScreen: React.FC = () => {
 
       {/* ── Info Card Rumah Sakit Terdekat ── */}
       {nearestHospital && (
-        <View style={[styles.infoCard, styles.hospitalCard]}>
+        <View style={[styles.infoCard, styles.hospitalCard, { backgroundColor: colors.surfaceCard, borderLeftColor: colors.secondary }]}>
           <View style={styles.infoCardHeader}>
-            <Text style={styles.infoCardLabel}>
+            <Text style={[styles.infoCardLabel, { color: colors.textSecondary }]}>
               {nearestHospital.isInsideGeofence ? '🔴 ' : ''}🏥 RS Terdekat
             </Text>
-            <Text style={styles.infoCardDistance}>
+            <Text style={[styles.infoCardDistance, { color: colors.secondary }]}>
               {formatDistance(nearestHospital.distanceKm)}
             </Text>
           </View>
-          <Text style={styles.infoCardHospital}>{nearestHospital.name}</Text>
+          <Text style={[styles.infoCardHospital, { color: colors.textPrimary }]}>{nearestHospital.name}</Text>
           <View style={styles.infoCardRow}>
-            <Text style={styles.infoCardDetail}>
+            <Text style={[styles.infoCardDetail, { color: colors.textSecondary }]}>
               🛏 {nearestHospital.availableBeds} bed tersedia
             </Text>
             {nearestHospital.hasICU && (
-              <View style={[styles.availableBadge, { backgroundColor: COLORS.primary }]}>
+              <View style={[styles.availableBadge, { backgroundColor: colors.primary }]}>
                 <Text style={styles.availableText}>ICU</Text>
               </View>
             )}
             {nearestHospital.hasTraumaCenter && (
-              <View style={[styles.availableBadge, { backgroundColor: COLORS.accent }]}>
+              <View style={[styles.availableBadge, { backgroundColor: colors.accent }]}>
                 <Text style={styles.availableText}>Trauma</Text>
               </View>
             )}

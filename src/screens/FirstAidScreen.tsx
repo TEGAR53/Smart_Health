@@ -1,7 +1,7 @@
 // ============================================================
 // src/screens/FirstAidScreen.tsx
 // Layar Panduan Pertolongan Pertama Pada Kecelakaan (P3K)
-// Akses cepat offline untuk penanganan darurat di lapangan
+// Mendukung Dynamic Light & Dark Mode
 // ============================================================
 
 import React, { useState } from 'react';
@@ -13,7 +13,8 @@ import {
   TouchableOpacity,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { COLORS } from '../constants';
+import { LIGHT_THEME, DARK_THEME } from '../constants';
+import { useAppStore } from '../store/locationStore';
 
 interface FirstAidGuide {
   id: string;
@@ -37,7 +38,7 @@ const FIRST_AID_DATA: FirstAidGuide[] = [
       'Segera hubungi 119 atau aktifkan Panic Button di aplikasi.',
       'Posisikan korban terlentang di atas permukaan yang keras dan datar.',
       'Letakkan tumit salah satu tangan di tengah dada korban, kunci dengan tangan lainnya.',
-      'Lakukan kompresi dada sedalam 5-6 cm dengan ritme 100-120 kali per menit (sesuai irama lagu Stayin Alive).',
+      'Lakukan kompresi dada sedalam 5-6 cm dengan ritme 100-120 kali per menit.',
       'Lanjutkan terus sampai paramedis datang atau korban mulai bergerak sadar.',
     ],
     warning: 'Jangan berhenti kompresi dada lebih dari 10 detik kecuali korban telah sadar.',
@@ -81,7 +82,7 @@ const FIRST_AID_DATA: FirstAidGuide[] = [
     steps: [
       'Alirkan air bersih mengalir bersuhu ruang selama 10-20 menit pada area luka bakar.',
       'Lepaskan perhiasan atau pakaian ketat di sekitar luka sebelum area membengkak.',
-      'Tutup luka dengan kain atau plastik cling wrap bersih yang steril dan tidak menempel.',
+      'Tutup luka dengan kain steril yang bersih dan tidak menempel.',
       'Jaga kehangatan korban dengan selimut untuk mencegah syok hipotermia.',
     ],
     warning: 'DILARANG menggunakan es batu, pasta gigi, odol, minyak, atau mentega pada luka bakar!',
@@ -91,58 +92,88 @@ const FIRST_AID_DATA: FirstAidGuide[] = [
 export const FirstAidScreen: React.FC = () => {
   const [selectedGuide, setSelectedGuide] = useState<FirstAidGuide>(FIRST_AID_DATA[0]);
 
+  const themeMode = useAppStore((s) => s.themeMode);
+  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+
   return (
-    <SafeAreaView style={styles.container}>
-      <View style={styles.header}>
-        <Text style={styles.title}>🩹 Panduan Pertolongan Pertama (P3K)</Text>
-        <Text style={styles.subtitle}>Instruksi medis darurat saat menunggu ambulans tiba</Text>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
+        <Text style={[styles.title, { color: colors.textPrimary }]}>🩹 Panduan Pertolongan Pertama (P3K)</Text>
+        <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Instruksi medis darurat saat menunggu ambulans tiba</Text>
       </View>
 
       {/* Category Horizontal Chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipRow} contentContainerStyle={styles.chipContent}>
-        {FIRST_AID_DATA.map((item) => (
-          <TouchableOpacity
-            key={item.id}
-            style={[styles.chip, selectedGuide.id === item.id && styles.chipActive]}
-            onPress={() => setSelectedGuide(item)}
-          >
-            <Text style={styles.chipIcon}>{item.icon}</Text>
-            <Text style={[styles.chipText, selectedGuide.id === item.id && styles.chipTextActive]}>
-              {item.title.split(' ')[0]} {item.title.split(' ')[1] || ''}
-            </Text>
-          </TouchableOpacity>
-        ))}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={[styles.chipRow, { backgroundColor: colors.headerBg }]}
+        contentContainerStyle={styles.chipContent}
+      >
+        {FIRST_AID_DATA.map((item) => {
+          const isActive = selectedGuide.id === item.id;
+          return (
+            <TouchableOpacity
+              key={item.id}
+              style={[
+                styles.chip,
+                { backgroundColor: themeMode === 'dark' ? '#334155' : '#F1F5F9' },
+                isActive && { backgroundColor: colors.primary }
+              ]}
+              onPress={() => setSelectedGuide(item)}
+            >
+              <Text style={styles.chipIcon}>{item.icon}</Text>
+              <Text style={[
+                styles.chipText,
+                { color: colors.textSecondary },
+                isActive && { color: '#FFFFFF', fontWeight: '800' }
+              ]}>
+                {item.title.split(' ')[0]} {item.title.split(' ')[1] || ''}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </ScrollView>
 
       {/* Guide Detail Card */}
       <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailContent}>
-        <View style={styles.cardHeader}>
-          <View style={styles.cardIconBox}>
+        <View style={[styles.cardHeader, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
+          <View style={[styles.cardIconBox, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE' }]}>
             <Text style={styles.cardIcon}>{selectedGuide.icon}</Text>
           </View>
           <View style={styles.cardTitleBox}>
-            <Text style={styles.cardCategory}>{selectedGuide.category}</Text>
-            <Text style={styles.cardTitle}>{selectedGuide.title}</Text>
+            <Text style={[styles.cardCategory, { color: colors.secondary }]}>{selectedGuide.category}</Text>
+            <Text style={[styles.cardTitle, { color: colors.textPrimary }]}>{selectedGuide.title}</Text>
           </View>
-          <View style={styles.urgencyBadge}>
-            <Text style={styles.urgencyText}>{selectedGuide.urgency}</Text>
+          <View style={[styles.urgencyBadge, { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FEE2E2' }]}>
+            <Text style={[styles.urgencyText, { color: colors.danger }]}>{selectedGuide.urgency}</Text>
           </View>
         </View>
 
         {/* Warning Box */}
-        <View style={styles.warningBox}>
-          <Text style={styles.warningTitle}>⚠️ PERINGATAN KRITIS:</Text>
-          <Text style={styles.warningDesc}>{selectedGuide.warning}</Text>
+        <View style={[
+          styles.warningBox,
+          {
+            backgroundColor: themeMode === 'dark' ? '#2A1215' : '#FEF2F2',
+            borderLeftColor: colors.danger
+          }
+        ]}>
+          <Text style={[styles.warningTitle, { color: colors.danger }]}>⚠️ PERINGATAN KRITIS:</Text>
+          <Text style={[styles.warningDesc, { color: themeMode === 'dark' ? '#FCA5A5' : '#991B1B' }]}>
+            {selectedGuide.warning}
+          </Text>
         </View>
 
         {/* Steps */}
-        <Text style={styles.stepsHeading}>Langkah Penanganan Lapangan:</Text>
+        <Text style={[styles.stepsHeading, { color: colors.textPrimary }]}>Langkah Penanganan Lapangan:</Text>
         {selectedGuide.steps.map((step, idx) => (
-          <View key={idx} style={styles.stepItem}>
-            <View style={styles.stepNumberBadge}>
+          <View
+            key={idx}
+            style={[styles.stepItem, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+          >
+            <View style={[styles.stepNumberBadge, { backgroundColor: colors.primary }]}>
               <Text style={styles.stepNumberText}>{idx + 1}</Text>
             </View>
-            <Text style={styles.stepDesc}>{step}</Text>
+            <Text style={[styles.stepDesc, { color: colors.textPrimary }]}>{step}</Text>
           </View>
         ))}
       </ScrollView>
@@ -153,28 +184,22 @@ export const FirstAidScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
   },
   header: {
     paddingHorizontal: 20,
     paddingVertical: 14,
-    backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
   },
   title: {
     fontSize: 18,
     fontWeight: '900',
-    color: COLORS.textPrimary,
   },
   subtitle: {
     fontSize: 12,
-    color: COLORS.textSecondary,
     marginTop: 2,
   },
   chipRow: {
     maxHeight: 56,
-    backgroundColor: '#FFFFFF',
   },
   chipContent: {
     paddingHorizontal: 16,
@@ -187,11 +212,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingVertical: 6,
     borderRadius: 20,
-    backgroundColor: '#F1F5F9',
     gap: 6,
-  },
-  chipActive: {
-    backgroundColor: COLORS.primary,
   },
   chipIcon: {
     fontSize: 14,
@@ -199,10 +220,6 @@ const styles = StyleSheet.create({
   chipText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.textSecondary,
-  },
-  chipTextActive: {
-    color: '#FFFFFF',
   },
   detailScroll: {
     flex: 1,
@@ -214,18 +231,15 @@ const styles = StyleSheet.create({
   cardHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     padding: 16,
     borderRadius: 16,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   cardIconBox: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#FFEBEE',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -239,17 +253,14 @@ const styles = StyleSheet.create({
   cardCategory: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.secondary,
     textTransform: 'uppercase',
   },
   cardTitle: {
     fontSize: 16,
     fontWeight: '900',
-    color: COLORS.textPrimary,
     marginTop: 2,
   },
   urgencyBadge: {
-    backgroundColor: '#FEE2E2',
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 8,
@@ -257,12 +268,9 @@ const styles = StyleSheet.create({
   urgencyText: {
     fontSize: 10,
     fontWeight: '900',
-    color: COLORS.danger,
   },
   warningBox: {
-    backgroundColor: '#FEF2F2',
     borderLeftWidth: 4,
-    borderLeftColor: COLORS.danger,
     padding: 14,
     borderRadius: 10,
     marginBottom: 20,
@@ -270,35 +278,29 @@ const styles = StyleSheet.create({
   warningTitle: {
     fontSize: 12,
     fontWeight: '900',
-    color: COLORS.danger,
     marginBottom: 4,
   },
   warningDesc: {
     fontSize: 13,
-    color: '#991B1B',
     lineHeight: 18,
     fontWeight: '500',
   },
   stepsHeading: {
     fontSize: 15,
     fontWeight: '800',
-    color: COLORS.textPrimary,
     marginBottom: 14,
   },
   stepItem: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
     padding: 14,
     borderRadius: 12,
     marginBottom: 10,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   stepNumberBadge: {
     width: 26,
     height: 26,
     borderRadius: 13,
-    backgroundColor: COLORS.primary,
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -312,7 +314,6 @@ const styles = StyleSheet.create({
   stepDesc: {
     flex: 1,
     fontSize: 13,
-    color: COLORS.textPrimary,
     lineHeight: 19,
     fontWeight: '500',
   },

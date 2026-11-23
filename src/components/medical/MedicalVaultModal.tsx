@@ -31,7 +31,7 @@ import {
   deleteDocumentFromVault,
 } from '../../services/fileVault';
 import { requestJustInTimePermission } from '../../services/permissionManager';
-import { COLORS } from '../../constants';
+import { LIGHT_THEME, DARK_THEME, COLORS } from '../../constants';
 import { BloodType, EmergencyContact, MedicalDocument } from '../../types';
 
 interface MedicalVaultModalProps {
@@ -54,6 +54,8 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const setMedicalDocuments = useAppStore((s) => s.setMedicalDocuments);
   const addMedicalDocument = useAppStore((s) => s.addMedicalDocument);
   const removeMedicalDocument = useAppStore((s) => s.removeMedicalDocument);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   // Form State Profil Medis
   const [nik, setNik] = useState<string>('');
@@ -255,50 +257,62 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   return (
     <Modal visible={visible} animationType="slide" transparent>
       <View style={styles.modalOverlay}>
-        <View style={styles.modalContent}>
+        <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
           {/* Header */}
-          <View style={styles.header}>
+          <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View>
-              <Text style={styles.title}>🔒 Medical Vault & Offline Hub</Text>
-              <Text style={styles.subtitle}>Enkripsi Hardware-Backed (expo-secure-store)</Text>
+              <Text style={[styles.title, { color: colors.textPrimary }]}>🔒 Medical Vault & Offline Hub</Text>
+              <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Enkripsi Hardware-Backed (expo-secure-store)</Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Text style={styles.closeBtnText}>✕</Text>
+            <TouchableOpacity onPress={onClose} style={[styles.closeBtn, { backgroundColor: colors.inputBg }]}>
+              <Text style={[styles.closeBtnText, { color: colors.textSecondary }]}>✕</Text>
             </TouchableOpacity>
           </View>
 
           {/* Tab Selector */}
-          <View style={styles.tabContainer}>
+          <View style={[styles.tabContainer, { borderBottomColor: colors.border }]}>
             <TouchableOpacity
-              style={[styles.tab, activeTab === 'profile' && styles.tabActive]}
+              style={[
+                styles.tab,
+                { backgroundColor: themeMode === 'dark' ? '#334155' : '#F0F2F5' },
+                activeTab === 'profile' && { backgroundColor: colors.primary }
+              ]}
               onPress={() => setActiveTab('profile')}
             >
-              <Text style={[styles.tabText, activeTab === 'profile' && styles.tabTextActive]}>
+              <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'profile' && styles.tabTextActive]}>
                 🩸 Rekam Medis
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.tab, activeTab === 'contacts' && styles.tabActive]}
+              style={[
+                styles.tab,
+                { backgroundColor: themeMode === 'dark' ? '#334155' : '#F0F2F5' },
+                activeTab === 'contacts' && { backgroundColor: colors.primary }
+              ]}
               onPress={() => setActiveTab('contacts')}
             >
-              <Text style={[styles.tabText, activeTab === 'contacts' && styles.tabTextActive]}>
+              <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'contacts' && styles.tabTextActive]}>
                 📞 Kontak ({emergencyContacts.length})
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
-              style={[styles.tab, activeTab === 'documents' && styles.tabActive]}
+              style={[
+                styles.tab,
+                { backgroundColor: themeMode === 'dark' ? '#334155' : '#F0F2F5' },
+                activeTab === 'documents' && { backgroundColor: colors.primary }
+              ]}
               onPress={() => setActiveTab('documents')}
             >
-              <Text style={[styles.tabText, activeTab === 'documents' && styles.tabTextActive]}>
+              <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'documents' && styles.tabTextActive]}>
                 📁 Brankas ({medicalDocuments.length})
               </Text>
             </TouchableOpacity>
           </View>
 
           {loading && (
-            <View style={styles.loadingBar}>
-              <ActivityIndicator color={COLORS.primary} size="small" />
-              <Text style={styles.loadingText}>Memproses enkripsi aman...</Text>
+            <View style={[styles.loadingBar, { backgroundColor: themeMode === 'dark' ? '#3F2212' : '#FFF3E0' }]}>
+              <ActivityIndicator color={colors.primary} size="small" />
+              <Text style={[styles.loadingText, { color: colors.accent }]}>Memproses enkripsi aman...</Text>
             </View>
           )}
 
@@ -307,41 +321,48 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             {/* TAB 1: REKAM MEDIS */}
             {activeTab === 'profile' && (
               <View>
-                <View style={styles.badgeShield}>
-                  <Text style={styles.shieldText}>
+                <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#143823' : '#E8F5E9', borderLeftColor: colors.success }]}>
+                  <Text style={[styles.shieldText, { color: colors.success }]}>
                     🛡️ NIK & Data Darurat Terenkripsi Hardware (Android Keystore / iOS Keychain)
                   </Text>
                 </View>
 
-                <Text style={styles.fieldLabel}>Nomor Induk Kependudukan (NIK - Sensitif)</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Nomor Induk Kependudukan (NIK - Sensitif)</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
                   value={nik}
                   onChangeText={setNik}
                   placeholder="16 digit NIK"
+                  placeholderTextColor={colors.textDisabled}
                   keyboardType="numeric"
                   secureTextEntry={false}
                 />
 
-                <Text style={styles.fieldLabel}>Nama Lengkap Pemilik</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Nama Lengkap Pemilik</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
                   value={fullName}
                   onChangeText={setFullName}
                   placeholder="Nama Lengkap Pasien"
+                  placeholderTextColor={colors.textDisabled}
                 />
 
-                <Text style={styles.fieldLabel}>Golongan Darah</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Golongan Darah</Text>
                 <View style={styles.bloodTypeRow}>
                   {(['A+', 'B+', 'AB+', 'O+', 'A-', 'B-', 'AB-', 'O-'] as BloodType[]).map((bt) => (
                     <TouchableOpacity
                       key={bt}
-                      style={[styles.bloodBadge, bloodType === bt && styles.bloodBadgeActive]}
+                      style={[
+                        styles.bloodBadge,
+                        { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+                        bloodType === bt && { backgroundColor: colors.primary, borderColor: colors.primary }
+                      ]}
                       onPress={() => setBloodType(bt)}
                     >
                       <Text
                         style={[
                           styles.bloodBadgeText,
+                          { color: colors.textPrimary },
                           bloodType === bt && styles.bloodBadgeTextActive,
                         ]}
                       >
@@ -351,33 +372,36 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                   ))}
                 </View>
 
-                <Text style={styles.fieldLabel}>Alergi Kritis (Obat / Makanan)</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Alergi Kritis (Obat / Makanan)</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
                   value={allergiesText}
                   onChangeText={setAllergiesText}
                   placeholder="Contoh: Penisilin, Aspartam, Debu"
+                  placeholderTextColor={colors.textDisabled}
                 />
 
-                <Text style={styles.fieldLabel}>Riwayat Penyakit Kronis</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Riwayat Penyakit Kronis</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
                   value={diseasesText}
                   onChangeText={setDiseasesText}
                   placeholder="Contoh: Asma, Hipertensi, Diabetes"
+                  placeholderTextColor={colors.textDisabled}
                 />
 
-                <Text style={styles.fieldLabel}>Catatan Khusus Tindakan Pertama Darurat</Text>
+                <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Catatan Khusus Tindakan Pertama Darurat</Text>
                 <TextInput
-                  style={[styles.input, styles.textArea]}
+                  style={[styles.input, styles.textArea, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
                   value={emergencyNotes}
                   onChangeText={setEmergencyNotes}
                   multiline
                   numberOfLines={3}
                   placeholder="Instruksi khusus jika pasien pingsan..."
+                  placeholderTextColor={colors.textDisabled}
                 />
 
-                <TouchableOpacity style={styles.saveBtn} onPress={handleSaveProfile}>
+                <TouchableOpacity style={[styles.saveBtn, { backgroundColor: colors.primary }]} onPress={handleSaveProfile}>
                   <Text style={styles.saveBtnText}>🔒 Simpan & Enkripsi Rekam Medis</Text>
                 </TouchableOpacity>
               </View>
@@ -386,55 +410,58 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             {/* TAB 2: KONTAK DARURAT OFFLINE */}
             {activeTab === 'contacts' && (
               <View>
-                <View style={styles.badgeShield}>
-                  <Text style={styles.shieldText}>
+                <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD', borderLeftColor: colors.secondary }]}>
+                  <Text style={[styles.shieldText, { color: colors.secondary }]}>
                     ⚡ Offline-First: Dapat diakses seketika tanpa koneksi internet saat darurat.
                   </Text>
                 </View>
 
                 {/* List Kontak */}
-                <Text style={styles.sectionTitle}>Daftar Kontak Terdaftar</Text>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Daftar Kontak Terdaftar</Text>
                 {emergencyContacts.map((c) => (
-                  <View key={c.id} style={styles.contactCard}>
+                  <View key={c.id} style={[styles.contactCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
                     <View style={styles.contactInfo}>
                       <View style={styles.contactTitleRow}>
-                        <Text style={styles.contactName}>{c.name}</Text>
-                        <Text style={styles.contactRelation}>{c.relation}</Text>
+                        <Text style={[styles.contactName, { color: colors.textPrimary }]}>{c.name}</Text>
+                        <Text style={[styles.contactRelation, { color: colors.secondary, backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD' }]}>{c.relation}</Text>
                       </View>
-                      <Text style={styles.contactPhone}>📞 {c.phoneNumber}</Text>
+                      <Text style={[styles.contactPhone, { color: colors.textSecondary }]}>📞 {c.phoneNumber}</Text>
                     </View>
                     <TouchableOpacity
                       onPress={() => handleDeleteContact(c.id)}
                       style={styles.deleteContactBtn}
                     >
-                      <Text style={styles.deleteContactText}>Hapus</Text>
+                      <Text style={[styles.deleteContactText, { color: colors.danger }]}>Hapus</Text>
                     </TouchableOpacity>
                   </View>
                 ))}
 
                 {/* Form Tambah Kontak */}
-                <View style={styles.addContactBox}>
-                  <Text style={styles.addContactTitle}>➕ Tambah Kontak Darurat Baru</Text>
+                <View style={[styles.addContactBox, { backgroundColor: colors.inputBg }]}>
+                  <Text style={[styles.addContactTitle, { color: colors.textPrimary }]}>➕ Tambah Kontak Darurat Baru</Text>
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: colors.surfaceCard, borderColor: colors.border, color: colors.textPrimary }]}
                     value={contactName}
                     onChangeText={setContactName}
                     placeholder="Nama Kontak (mis. dr. Danang / Ayah)"
+                    placeholderTextColor={colors.textDisabled}
                   />
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: colors.surfaceCard, borderColor: colors.border, color: colors.textPrimary }]}
                     value={contactRelation}
                     onChangeText={setContactRelation}
                     placeholder="Hubungan (mis. Pasangan / Dokter)"
+                    placeholderTextColor={colors.textDisabled}
                   />
                   <TextInput
-                    style={styles.input}
+                    style={[styles.input, { backgroundColor: colors.surfaceCard, borderColor: colors.border, color: colors.textPrimary }]}
                     value={contactPhone}
                     onChangeText={setContactPhone}
                     placeholder="Nomor Telepon / WhatsApp"
+                    placeholderTextColor={colors.textDisabled}
                     keyboardType="phone-pad"
                   />
-                  <TouchableOpacity style={styles.addBtn} onPress={handleAddContact}>
+                  <TouchableOpacity style={[styles.addBtn, { backgroundColor: colors.secondary }]} onPress={handleAddContact}>
                     <Text style={styles.addBtnText}>Tambahkan Kontak</Text>
                   </TouchableOpacity>
                 </View>
@@ -444,8 +471,8 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             {/* TAB 3: BRANKAS BERKAS SANDBOX */}
             {activeTab === 'documents' && (
               <View>
-                <View style={styles.badgeShield}>
-                  <Text style={styles.shieldText}>
+                <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE', borderLeftColor: colors.primary }]}>
+                  <Text style={[styles.shieldText, { color: colors.primary }]}>
                     📂 Scoped Storage: Dokumen tersimpan aman di sandbox documentDirectory.
                   </Text>
                 </View>
@@ -453,42 +480,42 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                 {/* Action Buttons */}
                 <View style={styles.docActions}>
                   <TouchableOpacity
-                    style={[styles.docBtn, { backgroundColor: COLORS.secondary }]}
+                    style={[styles.docBtn, { backgroundColor: colors.secondary }]}
                     onPress={() => handlePickDocument(false)}
                   >
                     <Text style={styles.docBtnText}>🖼️ Dari Galeri</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.docBtn, { backgroundColor: COLORS.primary }]}
+                    style={[styles.docBtn, { backgroundColor: colors.primary }]}
                     onPress={() => handlePickDocument(true)}
                   >
                     <Text style={styles.docBtnText}>📷 Foto Kamera</Text>
                   </TouchableOpacity>
                 </View>
 
-                <Text style={styles.sectionTitle}>Dokumen Medis Tersimpan ({medicalDocuments.length})</Text>
+                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Dokumen Medis Tersimpan ({medicalDocuments.length})</Text>
 
                 {medicalDocuments.length === 0 ? (
                   <View style={styles.emptyBox}>
                     <Text style={styles.emptyIcon}>📄</Text>
-                    <Text style={styles.emptyText}>Belum ada dokumen medis diunggah.</Text>
-                    <Text style={styles.emptySub}>
+                    <Text style={[styles.emptyText, { color: colors.textPrimary }]}>Belum ada dokumen medis diunggah.</Text>
+                    <Text style={[styles.emptySub, { color: colors.textSecondary }]}>
                       Unggah foto KTP, kartu BPJS, atau resep obat untuk antisipasi saat darurat.
                     </Text>
                   </View>
                 ) : (
                   medicalDocuments.map((doc) => (
-                    <View key={doc.id} style={styles.docCard}>
+                    <View key={doc.id} style={[styles.docCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
                       <View style={styles.docHeader}>
-                        <Text style={styles.docName}>📄 {doc.fileName}</Text>
+                        <Text style={[styles.docName, { color: colors.textPrimary }]}>📄 {doc.fileName}</Text>
                         <TouchableOpacity onPress={() => handleDeleteDocument(doc.id)}>
-                          <Text style={styles.deleteContactText}>Hapus</Text>
+                          <Text style={[styles.deleteContactText, { color: colors.danger }]}>Hapus</Text>
                         </TouchableOpacity>
                       </View>
-                      <Text style={styles.docMeta}>
+                      <Text style={[styles.docMeta, { color: colors.textSecondary }]}>
                         Kategori: {doc.category} • Ukuran: {(doc.fileSize / 1024).toFixed(1)} KB
                       </Text>
-                      {doc.notes && <Text style={styles.docNotes}>Catatan: {doc.notes}</Text>}
+                      {doc.notes && <Text style={[styles.docNotes, { color: colors.textPrimary }]}>Catatan: {doc.notes}</Text>}
                       {doc.fileUri.startsWith('data:image') || doc.fileUri.startsWith('file:') ? (
                         <Image source={{ uri: doc.fileUri }} style={styles.docPreview} />
                       ) : null}
