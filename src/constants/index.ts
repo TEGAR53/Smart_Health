@@ -1,54 +1,104 @@
 // ============================================================
 // src/constants/index.ts
-// Konstanta Global — Smart Health Emergency Response
+// Konstanta Global & Theme Palette — Smart Health Emergency Response
+// Mendukung Light Mode & Dark Mode Kelas Produksi
 // ============================================================
 
 import { Coordinates } from '../types';
 
-/** Warna tema aplikasi */
-export const COLORS = {
-  primary: '#E53935',       // Merah darurat
-  primaryDark: '#B71C1C',   // Merah gelap
-  primaryLight: '#EF9A9A',  // Merah muda
-  secondary: '#1565C0',     // Biru medis
+export type ThemeMode = 'light' | 'dark';
+
+export interface ThemeColors {
+  primary: string;
+  primaryDark: string;
+  primaryLight: string;
+  secondary: string;
+  secondaryLight: string;
+  accent: string;
+  success: string;
+  warning: string;
+  danger: string;
+  background: string;
+  surface: string;
+  surfaceCard: string;
+  textPrimary: string;
+  textSecondary: string;
+  textDisabled: string;
+  border: string;
+  mapOverlay: string;
+  panicBackground: string;
+  inputBg: string;
+  headerBg: string;
+}
+
+/** Tema Terang (Light Mode) */
+export const LIGHT_THEME: ThemeColors = {
+  primary: '#E53935',
+  primaryDark: '#B71C1C',
+  primaryLight: '#EF9A9A',
+  secondary: '#1565C0',
   secondaryLight: '#90CAF9',
-  accent: '#FF6F00',        // Oranye peringatan
-  success: '#2E7D32',       // Hijau tersedia
-  warning: '#F9A825',       // Kuning siaga
-  danger: '#C62828',        // Merah kritis
-  background: '#FAFAFA',
+  accent: '#FF6F00',
+  success: '#2E7D32',
+  warning: '#F9A825',
+  danger: '#C62828',
+  background: '#F8FAFC',
   surface: '#FFFFFF',
-  textPrimary: '#212121',
-  textSecondary: '#757575',
-  textDisabled: '#BDBDBD',
-  border: '#E0E0E0',
+  surfaceCard: '#FFFFFF',
+  textPrimary: '#0F172A',
+  textSecondary: '#64748B',
+  textDisabled: '#94A3B8',
+  border: '#E2E8F0',
   mapOverlay: 'rgba(229, 57, 53, 0.15)',
   panicBackground: 'rgba(229, 57, 53, 0.08)',
-} as const;
+  inputBg: '#F1F5F9',
+  headerBg: '#FFFFFF',
+};
+
+/** Tema Gelap (Dark Mode - Mengurangi silau saat malam/darurat) */
+export const DARK_THEME: ThemeColors = {
+  primary: '#EF5350',
+  primaryDark: '#D32F2F',
+  primaryLight: '#FFCDD2',
+  secondary: '#42A5F5',
+  secondaryLight: '#90CAF9',
+  accent: '#FFA726',
+  success: '#4CAF50',
+  warning: '#FFCA28',
+  danger: '#EF5350',
+  background: '#0F172A', // Slate dark
+  surface: '#1E293B',
+  surfaceCard: '#1E293B',
+  textPrimary: '#F8FAFC',
+  textSecondary: '#94A3B8',
+  textDisabled: '#64748B',
+  border: '#334155',
+  mapOverlay: 'rgba(239, 83, 80, 0.25)',
+  panicBackground: 'rgba(239, 83, 80, 0.15)',
+  inputBg: '#0F172A',
+  headerBg: '#1E293B',
+};
+
+// Default backwards compatibility
+export const COLORS = LIGHT_THEME;
 
 /** Konfigurasi radius geofencing (kilometer) */
 export const GEOFENCE_CONFIG = {
-  /** Radius notifikasi rumah sakit terdekat */
   HOSPITAL_ALERT_RADIUS_KM: 5,
-  /** Radius zona darurat */
   EMERGENCY_ZONE_RADIUS_KM: 2,
-  /** Radius pencarian ambulans */
   AMBULANCE_SEARCH_RADIUS_KM: 10,
 } as const;
 
 /** Konfigurasi peta default */
 export const MAP_CONFIG = {
-  /** Delta latitude/longitude untuk tampilan awal (~ 5 km radius) */
   DEFAULT_DELTA: {
     latitudeDelta: 0.05,
     longitudeDelta: 0.05,
   },
-  /** Delta saat mode darurat (lebih zoom) */
   EMERGENCY_DELTA: {
     latitudeDelta: 0.015,
     longitudeDelta: 0.015,
   },
-  /** Koordinat default: Jakarta Pusat */
   DEFAULT_LOCATION: {
     latitude: -6.2088,
     longitude: 106.8456,
@@ -77,4 +127,3 @@ export const MESSAGES = {
   NO_AMBULANCE_NEARBY: 'Tidak ada ambulans tersedia dalam radius 10 km.',
   GEOFENCE_ALERT: 'Anda mendekati rumah sakit.',
 } as const;
-

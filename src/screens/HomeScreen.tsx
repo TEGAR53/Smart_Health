@@ -1,7 +1,7 @@
 // ============================================================
 // src/screens/HomeScreen.tsx
 // Layar Beranda Utama (Production-Grade Medical Dashboard)
-// Desain modern, intuitif, ramah pengguna, dan siap rilis nyata
+// Mendukung Dynamic Dark Mode / Light Mode & Audio/Vibrate SOS Siren
 // ============================================================
 
 import React, { useState } from 'react';
@@ -13,10 +13,11 @@ import {
   TouchableOpacity,
   Alert,
   Linking,
+  Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppStore } from '../store/locationStore';
-import { COLORS, EMERGENCY_NUMBERS } from '../constants';
+import { LIGHT_THEME, DARK_THEME, EMERGENCY_NUMBERS } from '../constants';
 import { formatDistance } from '../utils/haversine';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 
@@ -43,6 +44,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const medicalProfile = useAppStore((s) => s.medicalProfile);
   const emergencyContacts = useAppStore((s) => s.emergencyContacts);
 
+  // Theme & Siren State
+  const themeMode = useAppStore((s) => s.themeMode);
+  const toggleThemeMode = useAppStore((s) => s.toggleThemeMode);
+  const isSirenActive = useAppStore((s) => s.isSirenActive);
+  const toggleSiren = useAppStore((s) => s.toggleSiren);
+
+  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+
+  // Toggle Sinyal Sirene / Getar SOS Lapangan
+  const handleToggleSiren = () => {
+    toggleSiren();
+    if (!isSirenActive) {
+      // Pola getar SOS berulang (3 pendek, 3 panjang, 3 pendek)
+      Vibration.vibrate([0, 200, 150, 200, 150, 200, 400, 500, 200, 500, 200, 500, 400, 200, 150, 200, 150, 200], true);
+      Alert.alert('🔊 ALARM SIRINE & GETAR SOS AKTIF', 'Perangkat membunyikan sinyal darurat visual & getar berulang untuk memandu regu penyelamat ke posisi Anda.');
+    } else {
+      Vibration.cancel();
+      Alert.alert('Sirine Dimatikan', 'Sinyal getar darurat dinonaktifkan.');
+    }
+  };
+
   const handlePanicPress = () => {
     if (isPanicActive) {
       Alert.alert(
@@ -53,12 +75,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {
             text: 'Ya, Batalkan',
             style: 'destructive',
-            onPress: () => deactivatePanic(),
+            onPress: () => {
+              deactivatePanic();
+              Vibration.cancel();
+            },
           },
         ]
       );
     } else {
       activatePanic();
+      Vibration.vibrate([0, 250, 200, 250, 200, 500, 200, 500]);
       Alert.alert(
         '🚨 MODE DARURAT DIAKTIFKAN!',
         `GPS mengunci posisi Anda secara presisi.\n` +
@@ -88,30 +114,55 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* ── App Header ── */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.greeting}>Halo, {medicalProfile?.fullName ? medicalProfile.fullName.split(' ')[0] : 'Warga Sehat'} 👋</Text>
-          <Text style={styles.appTitle}>Smart Health Emergency</Text>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
+        <View style={styles.headerLeft}>
+          <Text style={[styles.greeting, { color: colors.textSecondary }]}>
+            Halo, {medicalProfile?.fullName ? medicalProfile.fullName.split(' ')[0] : 'Warga Sehat'} 👋
+          </Text>
+          <Text style={[styles.appTitle, { color: colors.primary }]}>Smart Health</Text>
         </View>
-        <TouchableOpacity
-          style={styles.profileBadge}
-          onPress={() => setVaultModalVisible(true)}
-          accessibilityLabel="Buka Profil Medis"
-        >
-          <Text style={styles.profileBadgeBlood}>{medicalProfile?.bloodType || 'O+'}</Text>
-          <Text style={styles.profileBadgeLabel}>Medis</Text>
-        </TouchableOpacity>
+
+        {/* Action Controls: Theme Switcher & Blood Badge */}
+        <View style={styles.headerRight}>
+          {/* Toggle Sinyal Sirine Lapangan */}
+          <TouchableOpacity
+            style={[styles.sirenBtn, isSirenActive && styles.sirenBtnActive]}
+            onPress={handleToggleSiren}
+            accessibilityLabel="Sinyal Suara Sirine SOS"
+          >
+            <Text style={styles.sirenBtnIcon}>{isSirenActive ? '🔊' : '📢'}</Text>
+          </TouchableOpacity>
+
+          {/* Toggle Dark / Light Mode */}
+          <TouchableOpacity
+            style={[styles.themeBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]}
+            onPress={toggleThemeMode}
+            accessibilityLabel={`Ganti ke mode ${themeMode === 'light' ? 'gelap' : 'terang'}`}
+          >
+            <Text style={styles.themeBtnIcon}>{themeMode === 'dark' ? '☀️' : '🌙'}</Text>
+          </TouchableOpacity>
+
+          {/* Badge Paspor Medis */}
+          <TouchableOpacity
+            style={[styles.profileBadge, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE', borderColor: colors.primaryLight }]}
+            onPress={() => setVaultModalVisible(true)}
+            accessibilityLabel="Buka Profil Medis"
+          >
+            <Text style={[styles.profileBadgeBlood, { color: colors.primary }]}>{medicalProfile?.bloodType || 'O+'}</Text>
+            <Text style={[styles.profileBadgeLabel, { color: colors.textPrimary }]}>Medis</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* ── STATUS LOKASI & CUACA DARURAT ── */}
-        <View style={styles.locationBar}>
+        {/* ── STATUS LOKASI GPS ── */}
+        <View style={[styles.locationBar, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
           <Text style={styles.locationIcon}>📍</Text>
           <View style={styles.locationInfo}>
-            <Text style={styles.locationCity}>Lokasi Anda Terpantau</Text>
-            <Text style={styles.locationCoords}>
+            <Text style={[styles.locationCity, { color: colors.textPrimary }]}>Lokasi Anda Terpantau</Text>
+            <Text style={[styles.locationCoords, { color: colors.textSecondary }]}>
               {userLocation
                 ? `${userLocation.latitude.toFixed(4)}, ${userLocation.longitude.toFixed(4)} • Akurasi GPS Optimal`
                 : 'Menghubungkan sinyal GPS satelit...'}
@@ -121,12 +172,16 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
 
         {/* ── HERO BANNER: ONE-TAP PANIC BUTTON ── */}
-        <View style={[styles.panicHeroCard, isPanicActive && styles.panicHeroCardActive]}>
+        <View style={[
+          styles.panicHeroCard,
+          { backgroundColor: colors.surfaceCard, borderColor: isPanicActive ? colors.primary : colors.border },
+          isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF1F2' }
+        ]}>
           <View style={styles.panicHeroContent}>
-            <Text style={styles.panicHeroTitle}>
+            <Text style={[styles.panicHeroTitle, { color: colors.primary }]}>
               {isPanicActive ? '🚨 DARURAT AKTIF' : 'Bantuan Medis Darurat'}
             </Text>
-            <Text style={styles.panicHeroDesc}>
+            <Text style={[styles.panicHeroDesc, { color: colors.textSecondary }]}>
               {isPanicActive
                 ? 'Sinyal darurat disiarkan ke ambulans & faskes terdekat.'
                 : 'Tekan tombol jika Anda atau orang sekitar butuh pertolongan medis segera.'}
@@ -146,75 +201,97 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
 
         {/* ── SHORTCUT MENU CEPAT (GRID KELAS PRODUKSI) ── */}
-        <Text style={styles.sectionHeading}>Layanan Cepat Tanggap</Text>
+        <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Layanan Cepat Tanggap</Text>
         <View style={styles.menuGrid}>
           {/* Menu 1: Peta Ambulans */}
-          <TouchableOpacity style={styles.menuCard} onPress={onNavigateToMap} activeOpacity={0.8}>
-            <View style={[styles.menuIconCircle, { backgroundColor: '#FFEBEE' }]}>
+          <TouchableOpacity
+            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={onNavigateToMap}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE' }]}>
               <Text style={styles.menuIcon}>🗺️</Text>
             </View>
-            <Text style={styles.menuTitle}>Radar Faskes</Text>
-            <Text style={styles.menuSubtitle}>Lihat peta ambulans & RS terdekat</Text>
-            <Text style={styles.menuActionTag}>Buka Peta →</Text>
+            <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Radar Faskes</Text>
+            <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>Lihat peta ambulans & RS terdekat</Text>
+            <Text style={[styles.menuActionTag, { color: colors.primary }]}>Buka Peta →</Text>
           </TouchableOpacity>
 
           {/* Menu 2: Paspor Medis */}
-          <TouchableOpacity style={styles.menuCard} onPress={() => setVaultModalVisible(true)} activeOpacity={0.8}>
-            <View style={[styles.menuIconCircle, { backgroundColor: '#E3F2FD' }]}>
+          <TouchableOpacity
+            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={() => setVaultModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD' }]}>
               <Text style={styles.menuIcon}>🔒</Text>
             </View>
-            <Text style={styles.menuTitle}>Paspor Medis</Text>
-            <Text style={styles.menuSubtitle}>Rekam medis terenkripsi & BPJS</Text>
-            <Text style={[styles.menuActionTag, { color: COLORS.secondary }]}>Kelola Data →</Text>
+            <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Paspor Medis</Text>
+            <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>Rekam medis terenkripsi & BPJS</Text>
+            <Text style={[styles.menuActionTag, { color: colors.secondary }]}>Kelola Data →</Text>
           </TouchableOpacity>
 
           {/* Menu 3: Kontak Darurat */}
-          <TouchableOpacity style={styles.menuCard} onPress={() => setVaultModalVisible(true)} activeOpacity={0.8}>
-            <View style={[styles.menuIconCircle, { backgroundColor: '#E8F5E9' }]}>
+          <TouchableOpacity
+            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={() => setVaultModalVisible(true)}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#143823' : '#E8F5E9' }]}>
               <Text style={styles.menuIcon}>📞</Text>
             </View>
-            <Text style={styles.menuTitle}>Kontak Offline</Text>
-            <Text style={styles.menuSubtitle}>
+            <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Kontak Offline</Text>
+            <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>
               {emergencyContacts.length > 0 ? `${emergencyContacts.length} kontak siap panggil` : 'Siapkan kontak keluarga'}
             </Text>
-            <Text style={[styles.menuActionTag, { color: COLORS.success }]}>Lihat Kontak →</Text>
+            <Text style={[styles.menuActionTag, { color: colors.success }]}>Lihat Kontak →</Text>
           </TouchableOpacity>
 
           {/* Menu 4: Panduan P3K */}
-          <TouchableOpacity style={styles.menuCard} onPress={onNavigateToFirstAid} activeOpacity={0.8}>
-            <View style={[styles.menuIconCircle, { backgroundColor: '#FFF3E0' }]}>
+          <TouchableOpacity
+            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={onNavigateToFirstAid}
+            activeOpacity={0.8}
+          >
+            <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#3D280E' : '#FFF3E0' }]}>
               <Text style={styles.menuIcon}>🩹</Text>
             </View>
-            <Text style={styles.menuTitle}>Panduan P3K</Text>
-            <Text style={styles.menuSubtitle}>Instruksi CPR, luka, & pingsan</Text>
-            <Text style={[styles.menuActionTag, { color: COLORS.accent }]}>Baca Panduan →</Text>
+            <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Panduan P3K</Text>
+            <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>Instruksi CPR, luka, & pingsan</Text>
+            <Text style={[styles.menuActionTag, { color: colors.accent }]}>Baca Panduan →</Text>
           </TouchableOpacity>
         </View>
 
         {/* ── HIGHLIGHT FASILITAS TERDEKAT SECARA REAL-TIME ── */}
         <View style={styles.liveRadarHeader}>
-          <Text style={styles.sectionHeading}>Faskes Siaga di Sekitar Anda</Text>
+          <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Faskes Siaga di Sekitar Anda</Text>
           <TouchableOpacity onPress={onNavigateToMap}>
-            <Text style={styles.seeAllText}>Buka Radar Penuh</Text>
+            <Text style={[styles.seeAllText, { color: colors.secondary }]}>Buka Radar Penuh</Text>
           </TouchableOpacity>
         </View>
 
         {/* Card Ambulans Terdekat */}
         {nearestAmbulance ? (
-          <TouchableOpacity style={styles.facilityCard} onPress={onNavigateToMap} activeOpacity={0.85}>
-            <View style={styles.facilityIconBox}>
+          <TouchableOpacity
+            style={[styles.facilityCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={onNavigateToMap}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.facilityIconBox, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE' }]}>
               <Text style={styles.facilityEmoji}>🚑</Text>
             </View>
             <View style={styles.facilityDetails}>
               <View style={styles.facilityTitleRow}>
-                <Text style={styles.facilityName}>{nearestAmbulance.hospitalName}</Text>
-                <Text style={styles.facilityEta}>⏱ {nearestAmbulance.estimatedArrivalMinutes} mnt</Text>
+                <Text style={[styles.facilityName, { color: colors.textPrimary }]}>{nearestAmbulance.hospitalName}</Text>
+                <Text style={[styles.facilityEta, { color: colors.primary }]}>⏱ {nearestAmbulance.estimatedArrivalMinutes} mnt</Text>
               </View>
-              <Text style={styles.facilityMeta}>
+              <Text style={[styles.facilityMeta, { color: colors.textSecondary }]}>
                 Plat: {nearestAmbulance.plateNumber} • Driver: {nearestAmbulance.driverName}
               </Text>
               <View style={styles.facilityFooter}>
-                <Text style={styles.facilityDistance}>📍 {formatDistance(nearestAmbulance.distanceKm)} dari posisi Anda</Text>
+                <Text style={[styles.facilityDistance, { color: colors.secondary }]}>
+                  📍 {formatDistance(nearestAmbulance.distanceKm)} dari posisi Anda
+                </Text>
                 <View style={styles.statusPill}>
                   <Text style={styles.statusPillText}>SIAP JALAN</Text>
                 </View>
@@ -225,21 +302,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 
         {/* Card RS Terdekat */}
         {nearestHospital ? (
-          <TouchableOpacity style={styles.facilityCard} onPress={onNavigateToMap} activeOpacity={0.85}>
-            <View style={[styles.facilityIconBox, { backgroundColor: '#E3F2FD' }]}>
+          <TouchableOpacity
+            style={[styles.facilityCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={onNavigateToMap}
+            activeOpacity={0.85}
+          >
+            <View style={[styles.facilityIconBox, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD' }]}>
               <Text style={styles.facilityEmoji}>🏥</Text>
             </View>
             <View style={styles.facilityDetails}>
               <View style={styles.facilityTitleRow}>
-                <Text style={styles.facilityName}>{nearestHospital.name}</Text>
-                <Text style={[styles.facilityEta, { color: COLORS.secondary }]}>IGD 24 Jam</Text>
+                <Text style={[styles.facilityName, { color: colors.textPrimary }]}>{nearestHospital.name}</Text>
+                <Text style={[styles.facilityEta, { color: colors.secondary }]}>IGD 24 Jam</Text>
               </View>
-              <Text style={styles.facilityMeta}>{nearestHospital.address}</Text>
+              <Text style={[styles.facilityMeta, { color: colors.textSecondary }]}>{nearestHospital.address}</Text>
               <View style={styles.facilityFooter}>
-                <Text style={styles.facilityDistance}>📍 {formatDistance(nearestHospital.distanceKm)} • 🛏 {nearestHospital.availableBeds} Ranjang</Text>
+                <Text style={[styles.facilityDistance, { color: colors.secondary }]}>
+                  📍 {formatDistance(nearestHospital.distanceKm)} • 🛏 {nearestHospital.availableBeds} Ranjang
+                </Text>
                 {nearestHospital.hasICU && (
-                  <View style={[styles.statusPill, { backgroundColor: '#E8F5E9' }]}>
-                    <Text style={[styles.statusPillText, { color: COLORS.success }]}>ICU TERSEDIA</Text>
+                  <View style={[styles.statusPill, { backgroundColor: '#DCFCE7' }]}>
+                    <Text style={[styles.statusPillText, { color: colors.success }]}>ICU TERSEDIA</Text>
                   </View>
                 )}
               </View>
@@ -248,19 +331,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ) : null}
 
         {/* ── CALL CENTER NASIONAL SATU KETUKAN ── */}
-        <Text style={[styles.sectionHeading, { marginTop: 24 }]}>Panggilan Darurat Langsung</Text>
+        <Text style={[styles.sectionHeading, { color: colors.textPrimary, marginTop: 24 }]}>Panggilan Darurat Langsung</Text>
         <View style={styles.quickDialRow}>
-          <TouchableOpacity style={styles.dialChip} onPress={() => callEmergency(EMERGENCY_NUMBERS.AMBULANCE, 'Ambulans 119')}>
-            <Text style={styles.dialNumber}>119</Text>
-            <Text style={styles.dialLabel}>Ambulans Medis</Text>
+          <TouchableOpacity
+            style={[styles.dialChip, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={() => callEmergency(EMERGENCY_NUMBERS.AMBULANCE, 'Ambulans 119')}
+          >
+            <Text style={[styles.dialNumber, { color: colors.primary }]}>119</Text>
+            <Text style={[styles.dialLabel, { color: colors.textSecondary }]}>Ambulans Medis</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.dialChip} onPress={() => callEmergency(EMERGENCY_NUMBERS.POLICE, 'Polisi 110')}>
-            <Text style={styles.dialNumber}>110</Text>
-            <Text style={styles.dialLabel}>Polisi / Laka</Text>
+          <TouchableOpacity
+            style={[styles.dialChip, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={() => callEmergency(EMERGENCY_NUMBERS.POLICE, 'Polisi 110')}
+          >
+            <Text style={[styles.dialNumber, { color: colors.primary }]}>110</Text>
+            <Text style={[styles.dialLabel, { color: colors.textSecondary }]}>Polisi / Laka</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={styles.dialChip} onPress={() => callEmergency(EMERGENCY_NUMBERS.BASARNAS, 'Basarnas 115')}>
-            <Text style={styles.dialNumber}>115</Text>
-            <Text style={styles.dialLabel}>SAR Evakuasi</Text>
+          <TouchableOpacity
+            style={[styles.dialChip, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={() => callEmergency(EMERGENCY_NUMBERS.BASARNAS, 'Basarnas 115')}
+          >
+            <Text style={[styles.dialNumber, { color: colors.primary }]}>115</Text>
+            <Text style={[styles.dialLabel, { color: colors.textSecondary }]}>SAR Evakuasi</Text>
           </TouchableOpacity>
         </View>
       </ScrollView>
@@ -277,49 +369,75 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8FAFC',
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 14,
-    backgroundColor: COLORS.surface,
+    paddingHorizontal: 16,
+    paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#E2E8F0',
+  },
+  headerLeft: {
+    flex: 1,
+  },
+  headerRight: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
   },
   greeting: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
+    fontSize: 12,
     fontWeight: '600',
   },
   appTitle: {
-    fontSize: 20,
+    fontSize: 18,
     fontWeight: '900',
-    color: COLORS.primaryDark,
     letterSpacing: -0.5,
+  },
+  sirenBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: '#F1F5F9',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sirenBtnActive: {
+    backgroundColor: '#FEE2E2',
+    borderWidth: 1.5,
+    borderColor: '#EF4444',
+  },
+  sirenBtnIcon: {
+    fontSize: 16,
+  },
+  themeBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: 'center',
+    alignItems: 'center',
+    borderWidth: 1,
+  },
+  themeBtnIcon: {
+    fontSize: 16,
   },
   profileBadge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFEBEE',
     borderWidth: 1.5,
-    borderColor: '#FFCDD2',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 20,
-    gap: 6,
+    paddingHorizontal: 8,
+    paddingVertical: 5,
+    borderRadius: 18,
+    gap: 4,
   },
   profileBadgeBlood: {
-    fontSize: 13,
+    fontSize: 12,
     fontWeight: '900',
-    color: COLORS.primary,
   },
   profileBadgeLabel: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   scrollView: {
     flex: 1,
@@ -331,12 +449,10 @@ const styles = StyleSheet.create({
   locationBar: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#FFFFFF',
     padding: 12,
     borderRadius: 12,
     marginBottom: 16,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   locationIcon: {
     fontSize: 18,
@@ -348,36 +464,28 @@ const styles = StyleSheet.create({
   locationCity: {
     fontSize: 13,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
   locationCoords: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     marginTop: 2,
   },
   livePulse: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: COLORS.success,
+    backgroundColor: '#22C55E',
   },
   panicHeroCard: {
-    backgroundColor: '#FFFFFF',
     borderRadius: 20,
     padding: 20,
     alignItems: 'center',
     marginBottom: 24,
     borderWidth: 1.5,
-    borderColor: '#FEE2E2',
     elevation: 4,
-    shadowColor: COLORS.primary,
+    shadowColor: '#000',
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.12,
+    shadowOpacity: 0.1,
     shadowRadius: 10,
-  },
-  panicHeroCardActive: {
-    borderColor: COLORS.primary,
-    backgroundColor: '#FFF1F2',
   },
   panicHeroContent: {
     alignItems: 'center',
@@ -386,11 +494,9 @@ const styles = StyleSheet.create({
   panicHeroTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: COLORS.primaryDark,
   },
   panicHeroDesc: {
     fontSize: 13,
-    color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: 6,
     lineHeight: 18,
@@ -400,19 +506,19 @@ const styles = StyleSheet.create({
     width: 130,
     height: 130,
     borderRadius: 65,
-    backgroundColor: COLORS.primary,
+    backgroundColor: '#E53935',
     justifyContent: 'center',
     alignItems: 'center',
     borderWidth: 5,
     borderColor: '#FECDD3',
     elevation: 8,
-    shadowColor: COLORS.primary,
+    shadowColor: '#E53935',
     shadowOffset: { width: 0, height: 6 },
     shadowOpacity: 0.4,
     shadowRadius: 12,
   },
   bigPanicButtonActive: {
-    backgroundColor: COLORS.success,
+    backgroundColor: '#16A34A',
     borderColor: '#BBF7D0',
   },
   bigPanicIcon: {
@@ -430,7 +536,6 @@ const styles = StyleSheet.create({
   sectionHeading: {
     fontSize: 16,
     fontWeight: '800',
-    color: COLORS.textPrimary,
     marginBottom: 12,
   },
   menuGrid: {
@@ -441,11 +546,9 @@ const styles = StyleSheet.create({
   },
   menuCard: {
     width: '48%',
-    backgroundColor: '#FFFFFF',
     borderRadius: 16,
     padding: 14,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   menuIconCircle: {
     width: 44,
@@ -461,11 +564,9 @@ const styles = StyleSheet.create({
   menuTitle: {
     fontSize: 15,
     fontWeight: '800',
-    color: COLORS.textPrimary,
   },
   menuSubtitle: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     marginTop: 4,
     lineHeight: 15,
     minHeight: 30,
@@ -473,7 +574,6 @@ const styles = StyleSheet.create({
   menuActionTag: {
     fontSize: 12,
     fontWeight: '800',
-    color: COLORS.primary,
     marginTop: 8,
   },
   liveRadarHeader: {
@@ -485,22 +585,18 @@ const styles = StyleSheet.create({
   seeAllText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.secondary,
   },
   facilityCard: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
     borderRadius: 14,
     padding: 14,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   facilityIconBox: {
     width: 44,
     height: 44,
     borderRadius: 12,
-    backgroundColor: '#FFEBEE',
     justifyContent: 'center',
     alignItems: 'center',
     marginRight: 12,
@@ -519,16 +615,13 @@ const styles = StyleSheet.create({
   facilityName: {
     fontSize: 14,
     fontWeight: '800',
-    color: COLORS.textPrimary,
   },
   facilityEta: {
     fontSize: 12,
     fontWeight: '800',
-    color: COLORS.primary,
   },
   facilityMeta: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     marginTop: 3,
   },
   facilityFooter: {
@@ -540,7 +633,6 @@ const styles = StyleSheet.create({
   facilityDistance: {
     fontSize: 11,
     fontWeight: '700',
-    color: COLORS.secondary,
   },
   statusPill: {
     backgroundColor: '#DCFCE7',
@@ -551,7 +643,7 @@ const styles = StyleSheet.create({
   statusPillText: {
     fontSize: 9,
     fontWeight: '800',
-    color: COLORS.success,
+    color: '#16A34A',
   },
   quickDialRow: {
     flexDirection: 'row',
@@ -559,21 +651,17 @@ const styles = StyleSheet.create({
   },
   dialChip: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
     borderRadius: 12,
     paddingVertical: 12,
     alignItems: 'center',
     borderWidth: 1,
-    borderColor: '#E2E8F0',
   },
   dialNumber: {
     fontSize: 16,
     fontWeight: '900',
-    color: COLORS.primary,
   },
   dialLabel: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     fontWeight: '600',
     marginTop: 2,
   },

@@ -40,6 +40,10 @@ export const useAppStore = create<AppState>((set) => ({
   isSecurityUnlocked: true,
   isStorageLoading: false,
 
+  // ── Initial State Theme & Emergency Signal ────────────────
+  themeMode: 'light',
+  isSirenActive: false,
+
   // ── Actions M1 ─────────────────────────────────────────────
   setUserLocation: (location: UserLocation) =>
     set((state) => ({
@@ -118,6 +122,18 @@ export const useAppStore = create<AppState>((set) => ({
 
   setStorageLoading: (loading: boolean) =>
     set({ isStorageLoading: loading }),
+
+  // ── Actions Theme & Emergency Signal ─────────────────────
+  toggleThemeMode: () =>
+    set((state) => ({
+      themeMode: state.themeMode === 'light' ? 'dark' : 'light',
+    })),
+
+  setThemeMode: (mode: 'light' | 'dark') =>
+    set({ themeMode: mode }),
+
+  toggleSiren: () =>
+    set((state) => ({ isSirenActive: !state.isSirenActive })),
 }));
 
 // Backward compatibility alias
@@ -140,3 +156,5 @@ export const selectEmergencyContacts = (state: AppState) => state.emergencyConta
 export const selectMedicalDocuments = (state: AppState) => state.medicalDocuments;
 export const selectIsSecurityUnlocked = (state: AppState) => state.isSecurityUnlocked;
 export const selectIsStorageLoading = (state: AppState) => state.isStorageLoading;
+export const selectThemeMode = (state: AppState) => state.themeMode;
+export const selectIsSirenActive = (state: AppState) => state.isSirenActive;

@@ -171,6 +171,10 @@ export interface AppState {
   isSecurityUnlocked: boolean;
   isStorageLoading: boolean;
 
+  // --- Modul Tema & UI ---
+  themeMode: 'light' | 'dark';
+  isSirenActive: boolean;
+
   // --- Actions M1 ---
   setUserLocation: (location: UserLocation) => void;
   setTrackingMode: (mode: TrackingMode) => void;
@@ -191,6 +195,11 @@ export interface AppState {
   removeMedicalDocument: (id: string) => void;
   setSecurityUnlocked: (unlocked: boolean) => void;
   setStorageLoading: (loading: boolean) => void;
+
+  // --- Actions Tema & Sinyal Darurat ---
+  toggleThemeMode: () => void;
+  setThemeMode: (mode: 'light' | 'dark') => void;
+  toggleSiren: () => void;
 }
 
 // Backward compatibility type alias

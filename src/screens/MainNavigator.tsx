@@ -2,6 +2,7 @@
 // src/screens/MainNavigator.tsx
 // Kontainer Navigasi Utama Aplikasi Smart Health
 // Bottom Tab Bar: Beranda (Home), Radar Peta (LBS), Brankas Medis, & Panduan P3K
+// Mendukung Dynamic Dark & Light Mode Theme
 // ============================================================
 
 import React, { useState } from 'react';
@@ -16,7 +17,7 @@ import { HomeScreen } from './HomeScreen';
 import MapScreen from './MapScreen';
 import { FirstAidScreen } from './FirstAidScreen';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
-import { COLORS } from '../constants';
+import { LIGHT_THEME, DARK_THEME } from '../constants';
 import { useAppStore } from '../store/locationStore';
 
 export type TabKey = 'home' | 'map' | 'vault' | 'firstAid';
@@ -26,9 +27,11 @@ export const MainNavigator: React.FC = () => {
   const [vaultModalVisible, setVaultModalVisible] = useState(false);
 
   const isPanicActive = useAppStore((s) => s.isPanicActive);
+  const themeMode = useAppStore((s) => s.themeMode);
+  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   return (
-    <View style={styles.container}>
+    <View style={[styles.container, { backgroundColor: colors.background }]}>
       {/* ── ACTIVE TAB CONTENT ── */}
       <View style={styles.content}>
         {activeTab === 'home' && (
@@ -43,7 +46,11 @@ export const MainNavigator: React.FC = () => {
       </View>
 
       {/* ── MODERN BOTTOM NAVIGATION BAR ── */}
-      <View style={[styles.bottomBar, isPanicActive && styles.bottomBarPanic]}>
+      <View style={[
+        styles.bottomBar,
+        { backgroundColor: colors.surface, borderTopColor: colors.border },
+        isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF8F8', borderTopColor: colors.primary }
+      ]}>
         {/* Tab 1: Beranda */}
         <TouchableOpacity
           style={styles.tabItem}
@@ -51,7 +58,11 @@ export const MainNavigator: React.FC = () => {
           activeOpacity={0.7}
         >
           <Text style={[styles.tabIcon, activeTab === 'home' && styles.tabIconActive]}>🏠</Text>
-          <Text style={[styles.tabLabel, activeTab === 'home' && styles.tabLabelActive]}>
+          <Text style={[
+            styles.tabLabel,
+            { color: colors.textSecondary },
+            activeTab === 'home' && { color: colors.primary, fontWeight: '800' }
+          ]}>
             Beranda
           </Text>
         </TouchableOpacity>
@@ -63,7 +74,11 @@ export const MainNavigator: React.FC = () => {
           activeOpacity={0.7}
         >
           <Text style={[styles.tabIcon, activeTab === 'map' && styles.tabIconActive]}>🗺️</Text>
-          <Text style={[styles.tabLabel, activeTab === 'map' && styles.tabLabelActive]}>
+          <Text style={[
+            styles.tabLabel,
+            { color: colors.textSecondary },
+            activeTab === 'map' && { color: colors.primary, fontWeight: '800' }
+          ]}>
             Radar Peta
           </Text>
         </TouchableOpacity>
@@ -77,7 +92,7 @@ export const MainNavigator: React.FC = () => {
           <View style={styles.vaultIconWrapper}>
             <Text style={styles.tabIcon}>🛡️</Text>
           </View>
-          <Text style={styles.tabLabel}>Paspor Medis</Text>
+          <Text style={[styles.tabLabel, { color: colors.textSecondary }]}>Paspor Medis</Text>
         </TouchableOpacity>
 
         {/* Tab 4: Panduan P3K */}
@@ -87,7 +102,11 @@ export const MainNavigator: React.FC = () => {
           activeOpacity={0.7}
         >
           <Text style={[styles.tabIcon, activeTab === 'firstAid' && styles.tabIconActive]}>🩹</Text>
-          <Text style={[styles.tabLabel, activeTab === 'firstAid' && styles.tabLabelActive]}>
+          <Text style={[
+            styles.tabLabel,
+            { color: colors.textSecondary },
+            activeTab === 'firstAid' && { color: colors.primary, fontWeight: '800' }
+          ]}>
             P3K Darurat
           </Text>
         </TouchableOpacity>
@@ -105,7 +124,6 @@ export const MainNavigator: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#000000',
   },
   content: {
     flex: 1,
@@ -113,9 +131,7 @@ const styles = StyleSheet.create({
   bottomBar: {
     flexDirection: 'row',
     height: Platform.OS === 'ios' ? 84 : 64,
-    backgroundColor: '#FFFFFF',
     borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
     paddingBottom: Platform.OS === 'ios' ? 20 : 6,
     paddingTop: 8,
     elevation: 12,
@@ -123,10 +139,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: -3 },
     shadowOpacity: 0.1,
     shadowRadius: 6,
-  },
-  bottomBarPanic: {
-    borderTopColor: COLORS.primary,
-    backgroundColor: '#FFF8F8',
   },
   tabItem: {
     flex: 1,
@@ -142,12 +154,7 @@ const styles = StyleSheet.create({
   },
   tabLabel: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     fontWeight: '700',
-  },
-  tabLabelActive: {
-    color: COLORS.primary,
-    fontWeight: '800',
   },
   vaultIconWrapper: {
     position: 'relative',

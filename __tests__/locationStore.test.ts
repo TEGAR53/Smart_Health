@@ -221,5 +221,36 @@ describe('locationStore — Zustand UDF Architecture', () => {
       expect(useLocationStore.getState().locationError).toBeNull();
     });
   });
+
+  // ── Theme & Siren Actions ─────────────────────────────
+  describe('Theme and Siren Actions', () => {
+    it('dapat beralih antara light mode dan dark mode', () => {
+      expect(useLocationStore.getState().themeMode).toBe('light');
+
+      act(() => {
+        useLocationStore.getState().toggleThemeMode();
+      });
+      expect(useLocationStore.getState().themeMode).toBe('dark');
+
+      act(() => {
+        useLocationStore.getState().toggleThemeMode();
+      });
+      expect(useLocationStore.getState().themeMode).toBe('light');
+    });
+
+    it('dapat mengaktifkan dan mematikan sinyal getar sirine darurat', () => {
+      expect(useLocationStore.getState().isSirenActive).toBe(false);
+
+      act(() => {
+        useLocationStore.getState().toggleSiren();
+      });
+      expect(useLocationStore.getState().isSirenActive).toBe(true);
+
+      act(() => {
+        useLocationStore.getState().toggleSiren();
+      });
+      expect(useLocationStore.getState().isSirenActive).toBe(false);
+    });
+  });
 });
 
