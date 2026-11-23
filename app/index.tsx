@@ -1,10 +1,9 @@
 // ============================================================
 // app/index.tsx
 // Entry Point — Smart Health App
-// Milestone 1: Layar utama peta darurat
+// Menampilkan MainNavigator (Beranda, Radar Peta LBS, Paspor Medis, P3K)
 // ============================================================
 
-import MapScreen from '../src/screens/MapScreen';
+import { MainNavigator } from '../src/screens/MainNavigator';
 
-export default MapScreen;
-
+export default MainNavigator;
