@@ -1,83 +1,108 @@
 // ============================================================
 // src/components/map/AmbulanceMarker.tsx
 // Custom Marker — Ambulans Real-Time
-// Milestone 1: Deliverable #3 (Custom Markers)
+// Mendukung label ETA ringkas & tema Light/Dark Mode
 // ============================================================
 
 import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Marker, Callout } from 'react-native-maps';
 import { AmbulanceUnit } from '../../types';
-import { COLORS } from '../../constants';
+import { DARK_THEME, LIGHT_THEME } from '../../constants';
 import { formatDistance } from '../../utils/haversine';
 
 interface AmbulanceMarkerProps {
   ambulance: AmbulanceUnit;
+  themeMode?: 'light' | 'dark';
   onPress?: (ambulance: AmbulanceUnit) => void;
 }
 
-/**
- * AmbulanceMarker — Custom marker untuk unit ambulans di peta.
- *
- * Dibungkus dengan React.memo untuk mencegah re-render tidak perlu
- * saat state lain berubah (mematuhi 16ms Mandate).
- *
- * Callout menampilkan: plat nomor, nama driver, status, jarak, & ETA.
- */
-const AmbulanceMarker = memo<AmbulanceMarkerProps>(({ ambulance, onPress }) => {
-  const statusColor = {
-    AVAILABLE: COLORS.success,
-    ON_MISSION: COLORS.warning,
-    RETURNING: COLORS.secondary,
-    OFFLINE: COLORS.textDisabled,
-  }[ambulance.status];
+const AmbulanceMarker = memo<AmbulanceMarkerProps>(
+  ({ ambulance, themeMode = 'light', onPress }) => {
+    const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
-  const statusLabel = {
-    AVAILABLE: 'Tersedia',
-    ON_MISSION: 'Dalam Misi',
-    RETURNING: 'Kembali',
-    OFFLINE: 'Offline',
-  }[ambulance.status];
+    const statusColor = {
+      AVAILABLE: colors.success,
+      ON_MISSION: colors.warning,
+      RETURNING: colors.secondary,
+      OFFLINE: colors.textDisabled,
+    }[ambulance.status];
 
-  return (
-    <Marker
-      coordinate={ambulance.location}
-      onPress={() => onPress?.(ambulance)}
-      tracksViewChanges={false} // Optimasi: hindari re-render marker berulang
-    >
-      {/* Custom Marker View */}
-      <View style={styles.markerContainer}>
-        <View style={[styles.markerBody, { borderColor: statusColor }]}>
-          <Text style={styles.markerEmoji}>🚑</Text>
-        </View>
-        <View style={[styles.statusDot, { backgroundColor: statusColor }]} />
-      </View>
+    const statusLabel = {
+      AVAILABLE: 'Tersedia',
+      ON_MISSION: 'Dalam Misi',
+      RETURNING: 'Kembali',
+      OFFLINE: 'Offline',
+    }[ambulance.status];
 
-      {/* Callout Popup saat marker ditekan */}
-      <Callout tooltip style={styles.callout}>
-        <View style={styles.calloutContent}>
-          <Text style={styles.calloutTitle}>{ambulance.hospitalName}</Text>
-          <Text style={styles.calloutPlate}>🚑 {ambulance.plateNumber}</Text>
-          <Text style={styles.calloutDriver}>Pengemudi: {ambulance.driverName}</Text>
-          <View style={[styles.statusBadge, { backgroundColor: statusColor }]}>
-            <Text style={styles.statusText}>{statusLabel}</Text>
+    return (
+      <Marker
+        coordinate={ambulance.location}
+        onPress={() => onPress?.(ambulance)}
+        tracksViewChanges={false}
+      >
+        <View style={styles.markerContainer}>
+          <View
+            style={[
+              styles.markerBody,
+              {
+                backgroundColor: colors.surfaceCard,
+                borderColor: statusColor,
+              },
+            ]}
+          >
+            <Text style={styles.markerEmoji}>🚑</Text>
           </View>
-          <View style={styles.calloutRow}>
-            <Text style={styles.calloutInfo}>
-              📍 {formatDistance(ambulance.distanceKm)}
-            </Text>
-            <Text style={styles.calloutInfo}>
-              ⏱ {ambulance.estimatedArrivalMinutes} menit
+          <View style={[styles.etaTag, { backgroundColor: statusColor }]}>
+            <Text style={styles.etaTagText}>
+              {ambulance.estimatedArrivalMinutes} mnt
             </Text>
           </View>
-          <Text style={styles.calloutPhone}>📞 {ambulance.phoneNumber}</Text>
         </View>
-        {/* Panah callout */}
-        <View style={styles.calloutArrow} />
-      </Callout>
-    </Marker>
-  );
-});
+
+        <Callout tooltip style={styles.callout}>
+          <View
+            style={[
+              styles.calloutContent,
+              {
+                backgroundColor: colors.surfaceCard,
+                borderColor: colors.border,
+                borderWidth: 1,
+              },
+            ]}
+          >
+            <Text style={[styles.calloutTitle, { color: colors.textPrimary }]}>
+              {ambulance.hospitalName}
+            </Text>
+            <Text style={[styles.calloutPlate, { color: colors.primary }]}>
+              🚑 {ambulance.plateNumber}
+            </Text>
+            <Text style={[styles.calloutDriver, { color: colors.textSecondary }]}>
+              Pengemudi: {ambulance.driverName}
+            </Text>
+            <View style={[styles.statusBadge, { backgroundColor: statusColor }]}>
+              <Text style={styles.statusText}>{statusLabel}</Text>
+            </View>
+            <View style={styles.calloutRow}>
+              <Text style={[styles.calloutInfo, { color: colors.textPrimary }]}>
+                📍 {formatDistance(ambulance.distanceKm)}
+              </Text>
+              <Text style={[styles.calloutInfo, { color: colors.textPrimary }]}>
+                ⏱ {ambulance.estimatedArrivalMinutes} menit
+              </Text>
+            </View>
+            <Text style={[styles.calloutPhone, { color: colors.secondary }]}>
+              📞 {ambulance.phoneNumber}
+            </Text>
+          </View>
+          <View
+            style={[styles.calloutArrow, { borderTopColor: colors.surfaceCard }]}
+          />
+        </Callout>
+      </Marker>
+    );
+  }
+);
 
 AmbulanceMarker.displayName = 'AmbulanceMarker';
 
@@ -86,10 +111,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   markerBody: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 20,
+    borderRadius: 18,
     borderWidth: 2,
-    padding: 6,
+    padding: 5,
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
@@ -97,21 +121,23 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   markerEmoji: {
-    fontSize: 20,
+    fontSize: 17,
   },
-  statusDot: {
-    width: 10,
-    height: 10,
-    borderRadius: 5,
+  etaTag: {
     marginTop: 2,
-    borderWidth: 1.5,
-    borderColor: COLORS.surface,
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: 6,
+  },
+  etaTagText: {
+    color: '#FFFFFF',
+    fontSize: 8,
+    fontWeight: '800',
   },
   callout: {
     width: 220,
   },
   calloutContent: {
-    backgroundColor: COLORS.surface,
     borderRadius: 12,
     padding: 12,
     elevation: 8,
@@ -123,18 +149,15 @@ const styles = StyleSheet.create({
   calloutTitle: {
     fontSize: 14,
     fontWeight: '700',
-    color: COLORS.textPrimary,
     marginBottom: 4,
   },
   calloutPlate: {
     fontSize: 13,
     fontWeight: '600',
-    color: COLORS.primary,
     marginBottom: 2,
   },
   calloutDriver: {
     fontSize: 12,
-    color: COLORS.textSecondary,
     marginBottom: 6,
   },
   statusBadge: {
@@ -145,7 +168,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   statusText: {
-    color: COLORS.surface,
+    color: '#FFFFFF',
     fontSize: 11,
     fontWeight: '600',
   },
@@ -156,12 +179,10 @@ const styles = StyleSheet.create({
   },
   calloutInfo: {
     fontSize: 12,
-    color: COLORS.textPrimary,
     fontWeight: '500',
   },
   calloutPhone: {
     fontSize: 11,
-    color: COLORS.secondary,
     marginTop: 2,
   },
   calloutArrow: {
@@ -172,10 +193,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 10,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderTopColor: COLORS.surface,
     alignSelf: 'center',
   },
 });
 
 export default AmbulanceMarker;
-

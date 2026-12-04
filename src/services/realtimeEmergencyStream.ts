@@ -24,6 +24,10 @@ import { MAP_CONFIG } from '../constants';
 import { calculateHaversineDistance, estimateArrivalTime, isInsideGeofence } from '../utils/haversine';
 import { GEOFENCE_RADIUS_KM, getMockAmbulances, getMockHospitals } from '../utils/mockData';
 import {
+  getCachedOsmHospitals,
+  scanLiveIndonesiaHospitalsAround,
+} from './overpassHospitalRadar';
+import {
   createOfflineEvent,
   loadFacilitiesSnapshot,
   loadOfflineOutbox,
@@ -54,8 +58,9 @@ export function evolveTelemetrySnapshot(
 ): { ambulances: AmbulanceUnit[]; hospitals: Hospital[]; message: string } {
   const baseAmbulances =
     currentAmbulances.length > 0 ? currentAmbulances : getMockAmbulances(userCoord);
+  const liveOsm = getCachedOsmHospitals();
   const baseHospitals =
-    currentHospitals.length > 0 ? currentHospitals : getMockHospitals(userCoord);
+    currentHospitals.length > 0 ? currentHospitals : getMockHospitals(userCoord, liveOsm);
 
   // Simulasikan pergerakan mikro ambulans yang sedang AVAILABLE / ON_MISSION
   const updatedAmbulances = baseAmbulances
@@ -213,6 +218,17 @@ export class RealtimeEmergencyStreamManager {
     }
 
     this.updateStatus('ONLINE');
+
+    // Pindai rumah sakit sekitar via Overpass API secara non-blocking pada tick awal / berkala
+    if (tick === 0 || tick % 12 === 0) {
+      const osmHospitals = await scanLiveIndonesiaHospitalsAround(userCoord, 15000);
+      if (osmHospitals.length > 0) {
+        this.cachedHospitals = getMockHospitals(userCoord, osmHospitals);
+        if (this.cachedAmbulances.length === 0) {
+          this.cachedAmbulances = getMockAmbulances(userCoord, osmHospitals);
+        }
+      }
+    }
 
     // Evolusi telemetri real-time (atau menerima update dari WebSocket)
     const evolved = evolveTelemetrySnapshot(

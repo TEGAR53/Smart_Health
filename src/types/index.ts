@@ -76,7 +76,10 @@ export interface AmbulanceUnit {
 export interface Hospital {
   id: string;
   name: string;
+  shortName?: string;
   address: string;
+  city?: string;
+  province?: string;
   location: Coordinates;
   phone: string;
   emergencyPhone: string;
@@ -85,6 +88,7 @@ export interface Hospital {
   availableBeds: number;
   hasICU: boolean;
   hasTraumaCenter: boolean;
+  source?: 'CURATED' | 'OSM_LIVE';
 }
 
 // ============================================================

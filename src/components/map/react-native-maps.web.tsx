@@ -26,12 +26,18 @@ export interface MapViewProps extends ViewProps {
   showsCompass?: boolean;
   showsScale?: boolean;
   mapType?: string;
+  userInterfaceStyle?: 'light' | 'dark';
+  customMapStyle?: Record<string, unknown>[];
   toolbarEnabled?: boolean;
   children?: React.ReactNode;
 }
 
 export class MapView extends React.Component<MapViewProps> {
   animateToRegion(_region: Region, _duration?: number) {
+    // No-op di web browser
+  }
+
+  fitToCoordinates(_coords: Array<{ latitude: number; longitude: number }>, _options?: unknown) {
     // No-op di web browser
   }
 

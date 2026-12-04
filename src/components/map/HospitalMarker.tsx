@@ -1,19 +1,21 @@
 // ============================================================
 // src/components/map/HospitalMarker.tsx
-// Custom Marker — Rumah Sakit & Fasilitas Kesehatan
-// Milestone 1: Deliverable #3 (Custom Markers + Geofencing)
+// Custom Marker — Rumah Sakit Se-Indonesia (Readable Radar Pin)
+// Menampilkan ikon, label nama + jarak yang terbaca jelas, serta callout IGD.
 // ============================================================
 
 import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Marker, Callout, Circle } from 'react-native-maps';
 import { Hospital } from '../../types';
-import { COLORS, GEOFENCE_CONFIG } from '../../constants';
+import { DARK_THEME, LIGHT_THEME, GEOFENCE_CONFIG } from '../../constants';
 import { formatDistance } from '../../utils/haversine';
 
 interface HospitalMarkerProps {
   hospital: Hospital;
   showGeofence?: boolean;
+  isSelected?: boolean;
+  themeMode?: 'light' | 'dark';
   onPress?: (hospital: Hospital) => void;
 }
 
@@ -21,36 +23,39 @@ interface HospitalMarkerProps {
  * HospitalMarker — Custom marker untuk rumah sakit di peta.
  *
  * Fitur:
- * - Lingkaran geofencing (Circle) di sekitar rumah sakit (radius 5 km)
- * - Callout dengan info lengkap: nama, alamat, ketersediaan ICU, bed, jarak
- * - Warna marker berdasarkan ketersediaan (ada ICU/Trauma Center)
- * - Dibungkus React.memo untuk optimasi performa 60 FPS
+ * - Label pill ringkas (nama singkat + jarak) agar terbaca jelas di radar
+ * - Lingkaran geofencing hanya untuk RS terpilih agar peta tidak tumpang tindih
+ * - Mendukung Light & Dark Mode
  */
 const HospitalMarker = memo<HospitalMarkerProps>(
-  ({ hospital, showGeofence = true, onPress }) => {
+  ({
+    hospital,
+    showGeofence = false,
+    isSelected = false,
+    themeMode = 'light',
+    onPress,
+  }) => {
+    const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
     const isFullFacility = hospital.hasICU && hospital.hasTraumaCenter;
-    const markerColor = isFullFacility ? COLORS.primary : COLORS.secondary;
+    const markerColor = isSelected
+      ? colors.primary
+      : isFullFacility
+      ? colors.primary
+      : colors.secondary;
 
-    const facilityIcon = isFullFacility ? '🏥' : hospital.hasICU ? '🏨' : '🏪';
+    const facilityIcon = isFullFacility ? '🏥' : hospital.hasICU ? '🏨' : '🩺';
+    const shortLabel = hospital.shortName || hospital.name;
 
     return (
       <>
-        {/* Lingkaran Geofencing — ditampilkan jika pengguna dalam radius */}
-        {showGeofence && (
+        {/* Lingkaran Geofencing — hanya ditampilkan untuk RS terpilih agar peta tetap bersih */}
+        {showGeofence && isSelected && (
           <Circle
             center={hospital.location}
-            radius={GEOFENCE_CONFIG.HOSPITAL_ALERT_RADIUS_KM * 1000} // konversi ke meter
-            strokeColor={
-              hospital.isInsideGeofence
-                ? COLORS.primary
-                : COLORS.border
-            }
-            strokeWidth={1.5}
-            fillColor={
-              hospital.isInsideGeofence
-                ? COLORS.mapOverlay
-                : 'rgba(100,100,100,0.05)'
-            }
+            radius={GEOFENCE_CONFIG.HOSPITAL_ALERT_RADIUS_KM * 1000}
+            strokeColor={colors.primary}
+            strokeWidth={2}
+            fillColor={colors.mapOverlay}
           />
         )}
 
@@ -58,63 +63,122 @@ const HospitalMarker = memo<HospitalMarkerProps>(
         <Marker
           coordinate={hospital.location}
           onPress={() => onPress?.(hospital)}
-          tracksViewChanges={false}
+          tracksViewChanges={isSelected}
+          anchor={{ x: 0.5, y: 0.65 }}
         >
-          {/* Ikon Marker */}
           <View style={styles.markerContainer}>
-            {hospital.isInsideGeofence && (
-              <View style={styles.geofencePulse} />
+            {isSelected && (
+              <View
+                style={[styles.selectedHalo, { backgroundColor: colors.mapOverlay }]}
+              />
             )}
-            <View style={[styles.markerBody, { borderColor: markerColor }]}>
+            <View
+              style={[
+                styles.markerBody,
+                {
+                  backgroundColor: colors.surfaceCard,
+                  borderColor: markerColor,
+                },
+                isSelected && styles.markerBodySelected,
+              ]}
+            >
               <Text style={styles.markerEmoji}>{facilityIcon}</Text>
             </View>
-            {hospital.isInsideGeofence && (
-              <View style={[styles.geofenceDot, { backgroundColor: COLORS.primary }]} />
-            )}
+
+            {/* Readable Pill Label */}
+            <View
+              style={[
+                styles.labelPill,
+                {
+                  backgroundColor: isSelected
+                    ? colors.primary
+                    : themeMode === 'dark'
+                    ? 'rgba(15, 23, 42, 0.94)'
+                    : 'rgba(255, 255, 255, 0.95)',
+                  borderColor: isSelected ? colors.primary : markerColor,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.labelText,
+                  { color: isSelected ? '#FFFFFF' : colors.textPrimary },
+                ]}
+                numberOfLines={1}
+              >
+                {shortLabel}
+              </Text>
+              <Text
+                style={[
+                  styles.labelDist,
+                  { color: isSelected ? '#FFE4E6' : colors.secondary },
+                ]}
+              >
+                {formatDistance(hospital.distanceKm)}
+              </Text>
+            </View>
           </View>
 
           {/* Callout Popup */}
           <Callout tooltip style={styles.callout}>
-            <View style={styles.calloutContent}>
-              <Text style={styles.calloutTitle}>{hospital.name}</Text>
-              <Text style={styles.calloutAddress}>{hospital.address}</Text>
+            <View
+              style={[
+                styles.calloutContent,
+                {
+                  backgroundColor: colors.surfaceCard,
+                  borderColor: colors.border,
+                  borderWidth: 1,
+                },
+              ]}
+            >
+              <Text style={[styles.calloutTitle, { color: colors.textPrimary }]}>
+                {hospital.name}
+              </Text>
+              <Text style={[styles.calloutAddress, { color: colors.textSecondary }]}>
+                {hospital.address}
+                {hospital.city ? ` • ${hospital.city}` : ''}
+              </Text>
 
               {/* Badge Fasilitas */}
               <View style={styles.badgeRow}>
                 {hospital.hasICU && (
-                  <View style={[styles.badge, { backgroundColor: COLORS.primary }]}>
+                  <View style={[styles.badge, { backgroundColor: colors.primary }]}>
                     <Text style={styles.badgeText}>ICU</Text>
                   </View>
                 )}
                 {hospital.hasTraumaCenter && (
-                  <View style={[styles.badge, { backgroundColor: COLORS.accent }]}>
+                  <View style={[styles.badge, { backgroundColor: colors.accent }]}>
                     <Text style={styles.badgeText}>Trauma</Text>
                   </View>
                 )}
                 {hospital.isInsideGeofence && (
-                  <View style={[styles.badge, { backgroundColor: COLORS.success }]}>
-                    <Text style={styles.badgeText}>Dekat</Text>
+                  <View style={[styles.badge, { backgroundColor: colors.success }]}>
+                    <Text style={styles.badgeText}>Radius 5km</Text>
                   </View>
                 )}
               </View>
 
               {/* Info Jarak & Bed */}
               <View style={styles.calloutRow}>
-                <Text style={styles.calloutInfo}>
+                <Text style={[styles.calloutInfo, { color: colors.textPrimary }]}>
                   📍 {formatDistance(hospital.distanceKm)}
                 </Text>
-                <Text style={styles.calloutInfo}>
+                <Text style={[styles.calloutInfo, { color: colors.textPrimary }]}>
                   🛏 {hospital.availableBeds} bed
                 </Text>
               </View>
 
               {/* Nomor Darurat */}
-              <Text style={styles.emergencyPhone}>
-                🚨 Darurat: {hospital.emergencyPhone}
+              <Text style={[styles.emergencyPhone, { color: colors.primary }]}>
+                🚨 IGD: {hospital.emergencyPhone}
               </Text>
-              <Text style={styles.phone}>📞 {hospital.phone}</Text>
+              <Text style={[styles.phone, { color: colors.secondary }]}>
+                📞 Telp: {hospital.phone}
+              </Text>
             </View>
-            <View style={styles.calloutArrow} />
+            <View
+              style={[styles.calloutArrow, { borderTopColor: colors.surfaceCard }]}
+            />
           </Callout>
         </Marker>
       </>
@@ -128,41 +192,56 @@ const styles = StyleSheet.create({
   markerContainer: {
     alignItems: 'center',
   },
-  geofencePulse: {
+  selectedHalo: {
     position: 'absolute',
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: COLORS.mapOverlay,
     top: -6,
   },
   markerBody: {
-    backgroundColor: COLORS.surface,
-    borderRadius: 20,
-    borderWidth: 2.5,
-    padding: 6,
+    borderRadius: 18,
+    borderWidth: 2,
+    padding: 5,
     elevation: 4,
     shadowColor: '#000',
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
-    shadowRadius: 4,
+    shadowRadius: 3,
+  },
+  markerBodySelected: {
+    borderWidth: 3,
+    transform: [{ scale: 1.12 }],
   },
   markerEmoji: {
-    fontSize: 20,
+    fontSize: 17,
   },
-  geofenceDot: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
+  labelPill: {
     marginTop: 2,
-    borderWidth: 1.5,
-    borderColor: COLORS.surface,
+    paddingHorizontal: 6,
+    paddingVertical: 2,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: 'center',
+    maxWidth: 120,
+    elevation: 3,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+  },
+  labelText: {
+    fontSize: 9,
+    fontWeight: '800',
+  },
+  labelDist: {
+    fontSize: 8,
+    fontWeight: '700',
   },
   callout: {
-    width: 230,
+    width: 245,
   },
   calloutContent: {
-    backgroundColor: COLORS.surface,
     borderRadius: 12,
     padding: 12,
     elevation: 8,
@@ -173,13 +252,11 @@ const styles = StyleSheet.create({
   },
   calloutTitle: {
     fontSize: 14,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
+    fontWeight: '800',
     marginBottom: 2,
   },
   calloutAddress: {
     fontSize: 11,
-    color: COLORS.textSecondary,
     marginBottom: 8,
   },
   badgeRow: {
@@ -194,7 +271,7 @@ const styles = StyleSheet.create({
     paddingVertical: 2,
   },
   badgeText: {
-    color: COLORS.surface,
+    color: '#FFFFFF',
     fontSize: 10,
     fontWeight: '700',
   },
@@ -205,18 +282,15 @@ const styles = StyleSheet.create({
   },
   calloutInfo: {
     fontSize: 12,
-    color: COLORS.textPrimary,
-    fontWeight: '500',
+    fontWeight: '600',
   },
   emergencyPhone: {
     fontSize: 12,
-    color: COLORS.primary,
-    fontWeight: '700',
+    fontWeight: '800',
     marginTop: 4,
   },
   phone: {
     fontSize: 11,
-    color: COLORS.secondary,
     marginTop: 2,
   },
   calloutArrow: {
@@ -227,10 +301,8 @@ const styles = StyleSheet.create({
     borderTopWidth: 10,
     borderLeftColor: 'transparent',
     borderRightColor: 'transparent',
-    borderTopColor: COLORS.surface,
     alignSelf: 'center',
   },
 });
 
 export default HospitalMarker;
-

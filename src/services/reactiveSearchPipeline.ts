@@ -63,7 +63,10 @@ export function filterFacilitiesSync(
     if (!q) return true;
     return (
       hosp.name.toLowerCase().includes(q) ||
+      (hosp.shortName?.toLowerCase().includes(q) ?? false) ||
       hosp.address.toLowerCase().includes(q) ||
+      (hosp.city?.toLowerCase().includes(q) ?? false) ||
+      (hosp.province?.toLowerCase().includes(q) ?? false) ||
       (hosp.hasICU && 'icu'.includes(q)) ||
       (hosp.hasTraumaCenter && 'trauma'.includes(q))
     );

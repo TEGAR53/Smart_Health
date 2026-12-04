@@ -1,15 +1,11 @@
 // ============================================================
 // src/screens/MapScreen.tsx
-// Layar Peta Utama — Smart Health Emergency Response
-// Milestone 1: Deliverable #1, #2, #3 (Terintegrasi)
-//
+// Layar Radar Peta Darurat Medis Se-Indonesia — Smart Health
 // Menampilkan:
-// - Peta interaktif (react-native-maps)
-// - Lokasi pengguna real-time (useLocationTracking)
-// - Custom Markers ambulans terdekat
-// - Custom Markers rumah sakit + geofencing circle
-// - One-Tap Panic Button
-// - Info card ambulans terdekat
+// - Radar peta interaktif + cincin jangkauan (2 km & 5 km)
+// - RS Universitas Muhammadiyah Malang & RS rujukan se-Indonesia + Overpass Live Scan
+// - Pencarian & filter RxJS (debounceTime, distinctUntilChanged, switchMap)
+// - Bottom Dock non-overlapping + One-Tap Panic Button
 // ============================================================
 
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
@@ -22,8 +18,9 @@ import {
   Alert,
   Platform,
   Vibration,
+  Linking,
 } from 'react-native';
-import MapView, { PROVIDER_GOOGLE, Region } from 'react-native-maps';
+import MapView, { Circle, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
@@ -38,6 +35,8 @@ import {
 } from '../store/locationStore';
 import useReactiveFacilitySearch from '../hooks/useReactiveFacilitySearch';
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
+import { scanLiveIndonesiaHospitalsAround } from '../services/overpassHospitalRadar';
+import { getMockHospitals } from '../utils/mockData';
 
 import AmbulanceMarker from '../components/map/AmbulanceMarker';
 import HospitalMarker from '../components/map/HospitalMarker';
@@ -47,22 +46,37 @@ import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanne
 import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
 
 import { AmbulanceUnit, Hospital } from '../types';
-import { LIGHT_THEME, DARK_THEME, COLORS, MAP_CONFIG, EMERGENCY_NUMBERS } from '../constants';
+import {
+  LIGHT_THEME,
+  DARK_THEME,
+  MAP_CONFIG,
+  EMERGENCY_NUMBERS,
+  GEOFENCE_CONFIG,
+} from '../constants';
 import { formatDistance } from '../utils/haversine';
 
-/**
- * MapScreen — Layar utama peta darurat medis.
- *
- * Separation of Concerns:
- * - Data fetching/tracking: useLocationTracking (hook)
- * - State management: useLocationStore (Zustand)
- * - Presentasi: komponen ini + sub-komponen marker
- */
+const INDONESIA_OVERVIEW_REGION: Region = {
+  latitude: -2.5,
+  longitude: 118.0,
+  latitudeDelta: 18.0,
+  longitudeDelta: 30.0,
+};
+
+const RS_UMM_COORD = {
+  latitude: -7.92488,
+  longitude: 112.59974,
+};
+
+type RadarScope = 'LOCAL' | 'UMM' | 'INDONESIA';
+
 const MapScreen: React.FC = () => {
   const mapRef = useRef<MapView>(null);
   const [vaultVisible, setVaultVisible] = useState<boolean>(false);
+  const [selectedHospital, setSelectedHospital] = useState<Hospital | null>(null);
+  const [radarScope, setRadarScope] = useState<RadarScope>('LOCAL');
+  const [isScanningOsm, setIsScanningOsm] = useState<boolean>(false);
 
-  // ── Precision Selectors — hanya subscribe ke slice yang dibutuhkan ──
+  // ── Precision Selectors ────────────────────────────────────
   const userLocation = useLocationStore(selectUserLocation);
   const isPanicActive = useLocationStore(selectIsPanicActive);
   const nearestAmbulance = useLocationStore(selectNearestAmbulance);
@@ -70,6 +84,7 @@ const MapScreen: React.FC = () => {
   const isTracking = useLocationStore(selectIsTracking);
   const locationError = useLocationStore(selectLocationError);
   const themeMode = useAppStore((s) => s.themeMode);
+  const setNearbyHospitals = useAppStore((s) => s.setNearbyHospitals);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   // ── RxJS Reactive Search & Filter Pipeline (M3) ───────────
@@ -78,16 +93,18 @@ const MapScreen: React.FC = () => {
   const activatePanic = useLocationStore((s) => s.activatePanic);
   const deactivatePanic = useLocationStore((s) => s.deactivatePanic);
 
-  // ── Animasi kamera peta ke lokasi pengguna ────────────────
+  const activeHospital = selectedHospital ?? nearestHospital ?? filteredHospitals[0] ?? null;
+
+  // ── Animasi kamera peta ke lokasi pengguna saat pertama kali aktif ──
   useEffect(() => {
-    if (userLocation && mapRef.current && !isPanicActive) {
+    if (userLocation && mapRef.current && !isPanicActive && radarScope === 'LOCAL') {
       mapRef.current.animateToRegion(
         {
           latitude: userLocation.latitude,
           longitude: userLocation.longitude,
           ...MAP_CONFIG.DEFAULT_DELTA,
         },
-        500 // durasi animasi 500ms
+        500
       );
     }
   }, [userLocation?.latitude, userLocation?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -95,6 +112,7 @@ const MapScreen: React.FC = () => {
   // Zoom ke lokasi saat Panic aktif
   useEffect(() => {
     if (isPanicActive && userLocation && mapRef.current) {
+      setRadarScope('LOCAL');
       mapRef.current.animateToRegion(
         {
           latitude: userLocation.latitude,
@@ -106,10 +124,88 @@ const MapScreen: React.FC = () => {
     }
   }, [isPanicActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // ── Fokus kamera ke rumah sakit tertentu ──────────────────
+  const focusOnHospital = useCallback((hospital: Hospital) => {
+    setSelectedHospital(hospital);
+    mapRef.current?.animateToRegion(
+      {
+        latitude: hospital.location.latitude,
+        longitude: hospital.location.longitude,
+        latitudeDelta: 0.025,
+        longitudeDelta: 0.025,
+      },
+      600
+    );
+  }, []);
+
+  // ── Ganti cakupan radar (Sekitar / RS UMM / Indonesia) ────
+  const handleSelectScope = useCallback(
+    (scope: RadarScope) => {
+      setRadarScope(scope);
+      if (scope === 'INDONESIA') {
+        mapRef.current?.animateToRegion(INDONESIA_OVERVIEW_REGION, 700);
+        return;
+      }
+
+      if (scope === 'UMM') {
+        const ummHospital = filteredHospitals.find((h) => h.id === 'ID-MLG-UMM');
+        if (ummHospital) {
+          setSelectedHospital(ummHospital);
+        }
+        mapRef.current?.animateToRegion(
+          {
+            ...RS_UMM_COORD,
+            latitudeDelta: 0.03,
+            longitudeDelta: 0.03,
+          },
+          600
+        );
+        return;
+      }
+
+      // LOCAL
+      const target = userLocation ?? MAP_CONFIG.DEFAULT_LOCATION;
+      mapRef.current?.animateToRegion(
+        {
+          latitude: target.latitude,
+          longitude: target.longitude,
+          ...MAP_CONFIG.DEFAULT_DELTA,
+        },
+        500
+      );
+    },
+    [filteredHospitals, userLocation]
+  );
+
+  // ── Pindai rumah sakit nyata via OpenStreetMap Overpass API ─
+  const handleScanLiveOsm = useCallback(async () => {
+    const center =
+      radarScope === 'UMM'
+        ? RS_UMM_COORD
+        : userLocation ?? MAP_CONFIG.DEFAULT_LOCATION;
+
+    setIsScanningOsm(true);
+    const osmResults = await scanLiveIndonesiaHospitalsAround(center, 15000, true);
+    const merged = getMockHospitals(userLocation ?? center, osmResults);
+    setNearbyHospitals(merged);
+    setIsScanningOsm(false);
+
+    if (osmResults.length > 0) {
+      Alert.alert(
+        '📡 Radar Live Diperbarui',
+        `Berhasil memindai ${osmResults.length} rumah sakit sekitar dari peta OpenStreetMap + ${merged.length} RS nasional terdata.`
+      );
+    } else {
+      Alert.alert(
+        '📡 Radar Direktori Nasional',
+        `Menampilkan ${merged.length} rumah sakit Indonesia terkurasi (termasuk RS Universitas Muhammadiyah Malang).`
+      );
+    }
+  }, [radarScope, setNearbyHospitals, userLocation]);
+
   // ── Handler Panic Button ──────────────────────────────────
   const handlePanicPress = useCallback(async () => {
     if (isPanicActive) {
-      // Konfirmasi nonaktifkan panic
       Alert.alert(
         'Nonaktifkan Mode Darurat?',
         'Apakah Anda yakin kondisi darurat sudah teratasi?',
@@ -126,10 +222,10 @@ const MapScreen: React.FC = () => {
         ]
       );
     } else {
-      // Aktifkan panic
       activatePanic();
-      // Vibrasi pola SOS (3x pendek, 3x panjang, 3x pendek)
-      Vibration.vibrate([0, 200, 100, 200, 100, 200, 300, 500, 300, 500, 300, 500, 300, 200, 100, 200, 100, 200]);
+      Vibration.vibrate([
+        0, 200, 100, 200, 100, 200, 300, 500, 300, 500, 300, 500, 300, 200, 100, 200, 100, 200,
+      ]);
 
       const dispatchResult = await realtimeStreamManager.dispatchEmergencyEvent(
         'PANIC_DISPATCH',
@@ -147,15 +243,14 @@ const MapScreen: React.FC = () => {
       Alert.alert(
         '🚨 MODE DARURAT AKTIF',
         `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
-        `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit` +
-        `${syncStatusNote}\n\n` +
-        `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
+          `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit` +
+          `${syncStatusNote}\n\n` +
+          `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
         [
           {
             text: `Hubungi ${EMERGENCY_NUMBERS.AMBULANCE}`,
-            onPress: () => {
-              Alert.alert('Memanggil 119...');
-            },
+            onPress: () =>
+              Linking.openURL(`tel:${EMERGENCY_NUMBERS.AMBULANCE}`).catch(() => {}),
           },
           { text: 'Tutup', style: 'cancel' },
         ]
@@ -163,24 +258,29 @@ const MapScreen: React.FC = () => {
     }
   }, [isPanicActive, activatePanic, deactivatePanic, nearestAmbulance, userLocation]);
 
-  // ── Handler Marker ────────────────────────────────────────
   const handleAmbulancePress = useCallback((ambulance: AmbulanceUnit) => {
-    // Callout sudah ditampilkan otomatis oleh react-native-maps
-    // Handler ini bisa digunakan untuk navigasi/aksi lanjutan
+    mapRef.current?.animateToRegion(
+      {
+        latitude: ambulance.location.latitude,
+        longitude: ambulance.location.longitude,
+        latitudeDelta: 0.025,
+        longitudeDelta: 0.025,
+      },
+      450
+    );
   }, []);
 
   const handleHospitalPress = useCallback((hospital: Hospital) => {
-    // Handler untuk aksi saat marker rumah sakit ditekan
+    setSelectedHospital(hospital);
   }, []);
 
-  // ── Region awal peta ──────────────────────────────────────
   const initialRegion = useMemo<Region>(
     () => ({
-      latitude: userLocation?.latitude ?? MAP_CONFIG.DEFAULT_LOCATION.latitude,
-      longitude: userLocation?.longitude ?? MAP_CONFIG.DEFAULT_LOCATION.longitude,
+      latitude: userLocation?.latitude ?? RS_UMM_COORD.latitude,
+      longitude: userLocation?.longitude ?? RS_UMM_COORD.longitude,
       ...MAP_CONFIG.DEFAULT_DELTA,
     }),
-    [] // hanya dihitung sekali saat mount
+    [] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // ── Render marker ambulans (memoized + RxJS filtered) ───────
@@ -190,10 +290,11 @@ const MapScreen: React.FC = () => {
         <AmbulanceMarker
           key={amb.id}
           ambulance={amb}
+          themeMode={themeMode}
           onPress={handleAmbulancePress}
         />
       )),
-    [filteredAmbulances, handleAmbulancePress]
+    [filteredAmbulances, handleAmbulancePress, themeMode]
   );
 
   // ── Render marker rumah sakit (memoized + RxJS filtered) ────
@@ -204,58 +305,74 @@ const MapScreen: React.FC = () => {
           key={hosp.id}
           hospital={hosp}
           showGeofence
+          isSelected={activeHospital?.id === hosp.id}
+          themeMode={themeMode}
           onPress={handleHospitalPress}
         />
       )),
-    [filteredHospitals, handleHospitalPress]
+    [activeHospital?.id, filteredHospitals, handleHospitalPress, themeMode]
   );
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
       {/* ── Header ── */}
-      <View style={[
-        styles.header,
-        { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
-        isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF1F2', borderBottomColor: colors.primary }
-      ]}>
+      <View
+        style={[
+          styles.header,
+          { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
+          isPanicActive && {
+            backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF1F2',
+            borderBottomColor: colors.primary,
+          },
+        ]}
+      >
         <View style={styles.headerLeft}>
           <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
-            {isPanicActive ? '🚨 MODE DARURAT' : '🏥 Smart Health'}
+            {isPanicActive ? '🚨 MODE DARURAT' : '📡 Radar Rumah Sakit Indonesia'}
           </Text>
           <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
             {isTracking
-              ? isPanicActive
-                ? 'Menghubungi layanan darurat...'
-                : 'Tracking aktif • Memantau lokasi'
-              : 'Memulai layanan lokasi...'}
+              ? `${filteredHospitals.length} RS terdeteksi • Radius geofence 5 km`
+              : 'Memulai layanan lokasi GPS...'}
           </Text>
         </View>
 
-        {/* Action Vault & Tracking Indicator */}
         <View style={styles.headerRight}>
           <TouchableOpacity
             style={[
               styles.vaultHeaderBtn,
-              { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD', borderColor: colors.secondaryLight }
+              {
+                backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD',
+                borderColor: colors.secondaryLight,
+              },
             ]}
             onPress={() => setVaultVisible(true)}
             accessibilityLabel="Buka Rekam Medis & Brankas Aman"
           >
             <Text style={styles.vaultHeaderBtnIcon}>🛡️</Text>
-            <Text style={[styles.vaultHeaderBtnText, { color: colors.secondary }]}>Medis</Text>
+            <Text style={[styles.vaultHeaderBtnText, { color: colors.secondary }]}>
+              Medis
+            </Text>
           </TouchableOpacity>
-          <View style={[styles.trackingDot, { backgroundColor: isTracking ? colors.success : colors.textDisabled }]} />
+          <View
+            style={[
+              styles.trackingDot,
+              { backgroundColor: isTracking ? colors.success : colors.textDisabled },
+            ]}
+          />
         </View>
       </View>
 
       {/* ── Error Banner ── */}
       {locationError && (
-        <View style={styles.errorBanner}>
-          <Text style={styles.errorText}>⚠️ {locationError}</Text>
+        <View style={[styles.errorBanner, { backgroundColor: colors.warning }]}>
+          <Text style={[styles.errorText, { color: '#0F172A' }]}>
+            ⚠️ {locationError}
+          </Text>
         </View>
       )}
 
-      {/* ── Milestone 3: Live Stream Banner & RxJS Search/Filter ── */}
+      {/* ── Milestone 3 + Radar Scope Controls ── */}
       <View
         style={[
           styles.m3ControlDock,
@@ -263,180 +380,371 @@ const MapScreen: React.FC = () => {
         ]}
       >
         <RealtimeStatusBanner compact />
-        <FacilitySearchPanel showResultsList={false} />
+        <FacilitySearchPanel
+          showResultsList={false}
+          onSelectHospital={focusOnHospital}
+        />
+
+        {/* Bar Cakupan Radar (Sekitar / RS UMM / Seluruh Indonesia / Pindai Live) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.scopeRow}
+        >
+          <TouchableOpacity
+            style={[
+              styles.scopeChip,
+              { backgroundColor: colors.inputBg, borderColor: colors.border },
+              radarScope === 'LOCAL' && {
+                backgroundColor: colors.secondary,
+                borderColor: colors.secondary,
+              },
+            ]}
+            onPress={() => handleSelectScope('LOCAL')}
+          >
+            <Text
+              style={[
+                styles.scopeChipText,
+                { color: radarScope === 'LOCAL' ? '#FFFFFF' : colors.textPrimary },
+              ]}
+            >
+              📍 Sekitar Saya
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.scopeChip,
+              { backgroundColor: colors.inputBg, borderColor: colors.border },
+              radarScope === 'UMM' && {
+                backgroundColor: colors.primary,
+                borderColor: colors.primary,
+              },
+            ]}
+            onPress={() => handleSelectScope('UMM')}
+          >
+            <Text
+              style={[
+                styles.scopeChipText,
+                { color: radarScope === 'UMM' ? '#FFFFFF' : colors.textPrimary },
+              ]}
+            >
+              🏥 RS UMM Malang
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.scopeChip,
+              { backgroundColor: colors.inputBg, borderColor: colors.border },
+              radarScope === 'INDONESIA' && {
+                backgroundColor: colors.primary,
+                borderColor: colors.primary,
+              },
+            ]}
+            onPress={() => handleSelectScope('INDONESIA')}
+          >
+            <Text
+              style={[
+                styles.scopeChipText,
+                { color: radarScope === 'INDONESIA' ? '#FFFFFF' : colors.textPrimary },
+              ]}
+            >
+              🇮🇩 Se-Indonesia ({filteredHospitals.length})
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={[
+              styles.scopeChip,
+              {
+                backgroundColor: themeMode === 'dark' ? '#143823' : '#DCFCE7',
+                borderColor: colors.success,
+              },
+            ]}
+            onPress={handleScanLiveOsm}
+            disabled={isScanningOsm}
+          >
+            <Text style={[styles.scopeChipText, { color: colors.success }]}>
+              {isScanningOsm ? '⏳ Memindai...' : '🔄 Pindai RS Sekitar'}
+            </Text>
+          </TouchableOpacity>
+        </ScrollView>
       </View>
 
       {/* ── Peta Interaktif ── */}
       {Platform.OS === 'web' ? (
         <View style={[styles.webMapContainer, { backgroundColor: colors.background }]}>
-          <View style={[styles.webMapHeader, { backgroundColor: colors.surfaceCard, borderLeftColor: colors.primary }]}>
-            <Text style={[styles.webMapTitle, { color: colors.textPrimary }]}>🗺️ Peta Interaktif (Web Simulation Mode)</Text>
+          <View
+            style={[
+              styles.webMapHeader,
+              { backgroundColor: colors.surfaceCard, borderLeftColor: colors.primary },
+            ]}
+          >
+            <Text style={[styles.webMapTitle, { color: colors.textPrimary }]}>
+              📡 Radar Rumah Sakit Se-Indonesia (Web Simulation)
+            </Text>
             <Text style={[styles.webMapSubtitle, { color: colors.textSecondary }]}>
-              Koordinat Anda: {userLocation?.latitude.toFixed(4) ?? -6.2088}, {userLocation?.longitude.toFixed(4) ?? 106.8456}
+              Koordinat GPS Anda:{' '}
+              {userLocation?.latitude.toFixed(4) ?? RS_UMM_COORD.latitude.toFixed(4)},{' '}
+              {userLocation?.longitude.toFixed(4) ?? RS_UMM_COORD.longitude.toFixed(4)} •{' '}
+              Menampilkan {filteredHospitals.length} RS
             </Text>
           </View>
 
-          {/* List Unit Terdekat di Web (RxJS Filtered) */}
           <ScrollView style={styles.webList} contentContainerStyle={styles.webListContent}>
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>🚑 Unit Ambulans di Sekitar ({filteredAmbulances.length})</Text>
-            {filteredAmbulances.map((amb) => (
-              <View key={amb.id} style={[styles.webCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
-                <View style={styles.webCardRow}>
-                  <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>🚑 {amb.hospitalName}</Text>
-                  <Text style={styles.webCardBadge}>{amb.status}</Text>
-                </View>
-                <Text style={[styles.webCardSubtitle, { color: colors.textSecondary }]}>Pengemudi: {amb.driverName} • Plat: {amb.plateNumber}</Text>
-                <Text style={[styles.webCardDistance, { color: colors.secondary }]}>📍 {formatDistance(amb.distanceKm)} • ⏱ {amb.estimatedArrivalMinutes} menit tiba</Text>
-              </View>
-            ))}
-
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary, marginTop: 16 }]}>🏥 Rumah Sakit & Faskes Terdekat ({filteredHospitals.length})</Text>
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>
+              🏥 Daftar Rumah Sakit Indonesia ({filteredHospitals.length})
+            </Text>
             {filteredHospitals.map((hosp) => (
-              <View
+              <TouchableOpacity
                 key={hosp.id}
                 style={[
                   styles.webCard,
                   { backgroundColor: colors.surfaceCard, borderColor: colors.border },
-                  hosp.isInsideGeofence && { borderColor: colors.primary, backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFF8F8' }
+                  activeHospital?.id === hosp.id && {
+                    borderColor: colors.primary,
+                    borderWidth: 2,
+                  },
+                ]}
+                onPress={() => setSelectedHospital(hosp)}
+                activeOpacity={0.85}
+              >
+                <View style={styles.webCardRow}>
+                  <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>
+                    🏥 {hosp.name}
+                  </Text>
+                  {hosp.isInsideGeofence && (
+                    <Text style={styles.geofenceTag}>🚨 Radius 5km</Text>
+                  )}
+                </View>
+                <Text style={[styles.webCardSubtitle, { color: colors.textSecondary }]}>
+                  {hosp.city ? `${hosp.city}, ${hosp.province} • ` : ''}
+                  {hosp.address}
+                </Text>
+                <Text style={[styles.webCardDistance, { color: colors.secondary }]}>
+                  📍 {formatDistance(hosp.distanceKm)} • 🛏 {hosp.availableBeds} bed • 🚨 IGD{' '}
+                  {hosp.emergencyPhone}
+                </Text>
+              </TouchableOpacity>
+            ))}
+
+            <Text
+              style={[styles.sectionHeader, { color: colors.textPrimary, marginTop: 14 }]}
+            >
+              🚑 Unit Ambulans Siaga ({filteredAmbulances.length})
+            </Text>
+            {filteredAmbulances.map((amb) => (
+              <View
+                key={amb.id}
+                style={[
+                  styles.webCard,
+                  { backgroundColor: colors.surfaceCard, borderColor: colors.border },
                 ]}
               >
                 <View style={styles.webCardRow}>
-                  <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>🏥 {hosp.name}</Text>
-                  {hosp.isInsideGeofence && <Text style={styles.geofenceTag}>🚨 Dalam Radius Geofence</Text>}
+                  <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>
+                    🚑 {amb.hospitalName}
+                  </Text>
+                  <Text style={styles.webCardBadge}>{amb.status}</Text>
                 </View>
-                <Text style={[styles.webCardSubtitle, { color: colors.textSecondary }]}>{hosp.address}</Text>
-                <Text style={[styles.webCardDistance, { color: colors.secondary }]}>📍 {formatDistance(hosp.distanceKm)} • 🛏 {hosp.availableBeds} ranjang • 📞 {hosp.phone}</Text>
+                <Text style={[styles.webCardSubtitle, { color: colors.textSecondary }]}>
+                  Pengemudi: {amb.driverName} • Plat: {amb.plateNumber}
+                </Text>
+                <Text style={[styles.webCardDistance, { color: colors.secondary }]}>
+                  📍 {formatDistance(amb.distanceKm)} • ⏱ {amb.estimatedArrivalMinutes} menit tiba
+                </Text>
               </View>
             ))}
           </ScrollView>
         </View>
       ) : (
-        <MapView
-          ref={mapRef}
-          style={styles.map}
-          provider={PROVIDER_GOOGLE}
-          initialRegion={initialRegion}
-          showsUserLocation={false}
-          showsMyLocationButton={false}
-          showsCompass
-          showsScale
-          mapType="standard"
-          userInterfaceStyle={themeMode}
-          toolbarEnabled={false}
-        >
-          {userLocation && (
-            <UserLocationMarker
-              location={userLocation}
-              isPanicActive={isPanicActive}
-              heading={userLocation.heading}
-            />
-          )}
-          {ambulanceMarkers}
-          {hospitalMarkers}
-        </MapView>
+        <View style={styles.mapWrapper}>
+          <MapView
+            ref={mapRef}
+            style={styles.map}
+            provider={PROVIDER_GOOGLE}
+            initialRegion={initialRegion}
+            showsUserLocation={false}
+            showsMyLocationButton={false}
+            showsCompass
+            showsScale
+            mapType="standard"
+            userInterfaceStyle={themeMode}
+            toolbarEnabled={false}
+          >
+            {/* Concentric Radar Sweep Rings (2 km & 5 km) berpusat pada User */}
+            {userLocation && (
+              <>
+                <Circle
+                  center={userLocation}
+                  radius={GEOFENCE_CONFIG.EMERGENCY_ZONE_RADIUS_KM * 1000}
+                  strokeColor="rgba(21, 101, 192, 0.45)"
+                  strokeWidth={1.5}
+                  fillColor="rgba(21, 101, 192, 0.06)"
+                />
+                <Circle
+                  center={userLocation}
+                  radius={GEOFENCE_CONFIG.HOSPITAL_ALERT_RADIUS_KM * 1000}
+                  strokeColor="rgba(229, 57, 53, 0.4)"
+                  strokeWidth={1.5}
+                  fillColor="rgba(229, 57, 53, 0.04)"
+                />
+                <UserLocationMarker
+                  location={userLocation}
+                  isPanicActive={isPanicActive}
+                  heading={userLocation.heading}
+                />
+              </>
+            )}
+
+            {ambulanceMarkers}
+            {hospitalMarkers}
+          </MapView>
+
+          {/* Tombol Kembali ke Lokasi Saya (kanan atas area peta) */}
+          <TouchableOpacity
+            style={[styles.myLocationButton, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+            onPress={() => handleSelectScope('LOCAL')}
+            accessibilityLabel="Kembali ke lokasi saya"
+          >
+            <Text style={styles.myLocationIcon}>📍</Text>
+          </TouchableOpacity>
+        </View>
       )}
 
-      {/* ── Tombol Kembali ke Lokasi ── */}
-      <TouchableOpacity
-        style={[styles.myLocationButton, { backgroundColor: colors.surfaceCard }]}
-        onPress={() => {
-          if (userLocation && mapRef.current) {
-            mapRef.current.animateToRegion(
-              {
-                latitude: userLocation.latitude,
-                longitude: userLocation.longitude,
-                ...(isPanicActive
-                  ? MAP_CONFIG.EMERGENCY_DELTA
-                  : MAP_CONFIG.DEFAULT_DELTA),
-              },
-              500
-            );
-          }
-        }}
-        accessibilityLabel="Kembali ke lokasi saya"
+      {/* ── NON-OVERLAPPING BOTTOM RADAR DOCK ── */}
+      <View
+        style={[
+          styles.bottomDock,
+          {
+            backgroundColor: colors.surface,
+            borderTopColor: colors.border,
+          },
+        ]}
       >
-        <Text style={styles.myLocationIcon}>📍</Text>
-      </TouchableOpacity>
-
-      {/* ── Info Card Ambulans Terdekat ── */}
-      {nearestAmbulance && (
-        <View style={[styles.infoCard, { backgroundColor: colors.surfaceCard, borderLeftColor: colors.primary }]}>
-          <View style={styles.infoCardHeader}>
-            <Text style={[styles.infoCardLabel, { color: colors.textSecondary }]}>🚑 Ambulans Terdekat</Text>
-            <Text style={[styles.infoCardDistance, { color: colors.primary }]}>
-              {formatDistance(nearestAmbulance.distanceKm)}
-            </Text>
-          </View>
-          <Text style={[styles.infoCardHospital, { color: colors.textPrimary }]}>{nearestAmbulance.hospitalName}</Text>
-          <View style={styles.infoCardRow}>
-            <Text style={[styles.infoCardDetail, { color: colors.textSecondary }]}>
-              ⏱ {nearestAmbulance.estimatedArrivalMinutes} menit
-            </Text>
-            <Text style={[styles.infoCardDetail, { color: colors.textSecondary }]}>
-              🚘 {nearestAmbulance.plateNumber}
-            </Text>
-            <View
-              style={[
-                styles.availableBadge,
-                {
-                  backgroundColor:
-                    nearestAmbulance.status === 'AVAILABLE'
-                      ? colors.success
-                      : colors.warning,
-                },
-              ]}
-            >
-              <Text style={styles.availableText}>
-                {nearestAmbulance.status === 'AVAILABLE' ? 'Tersedia' : 'Sibuk'}
+        {/* Kartu RS Terpilih / Terdekat */}
+        {activeHospital && (
+          <View
+            style={[
+              styles.dockHospitalCard,
+              {
+                backgroundColor: colors.surfaceCard,
+                borderColor: colors.border,
+                borderLeftColor: colors.secondary,
+              },
+            ]}
+          >
+            <View style={styles.dockHeaderRow}>
+              <Text style={[styles.dockLabel, { color: colors.secondary }]} numberOfLines={1}>
+                {activeHospital.isInsideGeofence ? '🔴 ' : ''}🏥{' '}
+                {selectedHospital ? 'RS TERPILIH' : 'RS TERDEKAT'} •{' '}
+                {activeHospital.city ?? 'Indonesia'}
+              </Text>
+              <Text style={[styles.dockDistance, { color: colors.primary }]}>
+                {formatDistance(activeHospital.distanceKm)}
               </Text>
             </View>
-          </View>
-        </View>
-      )}
 
-      {/* ── Info Card Rumah Sakit Terdekat ── */}
-      {nearestHospital && (
-        <View style={[styles.infoCard, styles.hospitalCard, { backgroundColor: colors.surfaceCard, borderLeftColor: colors.secondary }]}>
-          <View style={styles.infoCardHeader}>
-            <Text style={[styles.infoCardLabel, { color: colors.textSecondary }]}>
-              {nearestHospital.isInsideGeofence ? '🔴 ' : ''}🏥 RS Terdekat
+            <Text
+              style={[styles.dockHospitalName, { color: colors.textPrimary }]}
+              numberOfLines={1}
+            >
+              {activeHospital.name}
             </Text>
-            <Text style={[styles.infoCardDistance, { color: colors.secondary }]}>
-              {formatDistance(nearestHospital.distanceKm)}
-            </Text>
-          </View>
-          <Text style={[styles.infoCardHospital, { color: colors.textPrimary }]}>{nearestHospital.name}</Text>
-          <View style={styles.infoCardRow}>
-            <Text style={[styles.infoCardDetail, { color: colors.textSecondary }]}>
-              🛏 {nearestHospital.availableBeds} bed tersedia
-            </Text>
-            {nearestHospital.hasICU && (
-              <View style={[styles.availableBadge, { backgroundColor: colors.primary }]}>
-                <Text style={styles.availableText}>ICU</Text>
-              </View>
-            )}
-            {nearestHospital.hasTraumaCenter && (
-              <View style={[styles.availableBadge, { backgroundColor: colors.accent }]}>
-                <Text style={styles.availableText}>Trauma</Text>
-              </View>
-            )}
-          </View>
-        </View>
-      )}
 
-      {/* ── ONE-TAP PANIC BUTTON ── */}
-      <TouchableOpacity
-        style={[styles.panicButton, isPanicActive && styles.panicButtonActive]}
-        onPress={handlePanicPress}
-        activeOpacity={0.8}
-        accessibilityLabel={isPanicActive ? 'Nonaktifkan mode darurat' : 'Aktifkan mode darurat'}
-        accessibilityRole="button"
-      >
-        <Text style={styles.panicButtonIcon}>{isPanicActive ? '✅' : '🆘'}</Text>
-        <Text style={styles.panicButtonText}>
-          {isPanicActive ? 'BATALKAN\nDARURAT' : 'PANIC\nBUTTON'}
-        </Text>
-      </TouchableOpacity>
+            <View style={styles.dockMetaActions}>
+              <View style={styles.dockBadges}>
+                <Text style={[styles.dockDetail, { color: colors.textSecondary }]}>
+                  🛏 {activeHospital.availableBeds} bed
+                </Text>
+                {activeHospital.hasICU && (
+                  <View style={[styles.miniBadge, { backgroundColor: colors.primary }]}>
+                    <Text style={styles.miniBadgeText}>ICU</Text>
+                  </View>
+                )}
+                {activeHospital.hasTraumaCenter && (
+                  <View style={[styles.miniBadge, { backgroundColor: colors.accent }]}>
+                    <Text style={styles.miniBadgeText}>Trauma</Text>
+                  </View>
+                )}
+              </View>
+
+              <View style={styles.dockButtons}>
+                <TouchableOpacity
+                  style={[styles.dockActionBtn, { backgroundColor: colors.inputBg }]}
+                  onPress={() => focusOnHospital(activeHospital)}
+                >
+                  <Text style={[styles.dockActionText, { color: colors.textPrimary }]}>
+                    🎯 Fokus
+                  </Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.dockActionBtn, { backgroundColor: colors.success }]}
+                  onPress={() =>
+                    Linking.openURL(`tel:${activeHospital.emergencyPhone}`).catch(
+                      () => {}
+                    )
+                  }
+                >
+                  <Text style={[styles.dockActionText, { color: '#FFFFFF' }]}>
+                    📞 IGD
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        )}
+
+        {/* Baris Bawah: Strip Ambulans Terdekat (kiri) + Panic Button (kanan) */}
+        <View style={styles.dockFooterRow}>
+          {nearestAmbulance ? (
+            <TouchableOpacity
+              style={[
+                styles.dockAmbulanceStrip,
+                {
+                  backgroundColor: colors.surfaceCard,
+                  borderColor: colors.border,
+                  borderLeftColor: colors.primary,
+                },
+              ]}
+              onPress={() => handleAmbulancePress(nearestAmbulance)}
+              activeOpacity={0.85}
+            >
+              <Text style={[styles.ambTitle, { color: colors.textPrimary }]} numberOfLines={1}>
+                🚑 {nearestAmbulance.hospitalName}
+              </Text>
+              <Text style={[styles.ambMeta, { color: colors.textSecondary }]} numberOfLines={1}>
+                ⏱ {nearestAmbulance.estimatedArrivalMinutes} mnt •{' '}
+                {formatDistance(nearestAmbulance.distanceKm)} • {nearestAmbulance.plateNumber}
+              </Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.dockAmbulanceStrip} />
+          )}
+
+          <TouchableOpacity
+            style={[
+              styles.panicButton,
+              {
+                backgroundColor: isPanicActive ? colors.success : colors.primary,
+                borderColor: isPanicActive ? '#A5D6A7' : colors.primaryLight,
+              },
+            ]}
+            onPress={handlePanicPress}
+            activeOpacity={0.8}
+            accessibilityLabel={
+              isPanicActive ? 'Nonaktifkan mode darurat' : 'Aktifkan mode darurat'
+            }
+            accessibilityRole="button"
+          >
+            <Text style={styles.panicButtonIcon}>{isPanicActive ? '✅' : '🆘'}</Text>
+            <Text style={styles.panicButtonText}>
+              {isPanicActive ? 'BATALKAN' : 'PANIC SOS'}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      </View>
 
       {/* ── Milestone 2: Medical Vault Modal ── */}
       <MedicalVaultModal
@@ -450,56 +758,38 @@ const MapScreen: React.FC = () => {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: COLORS.background,
   },
-
-  // Header
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    backgroundColor: COLORS.surface,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: COLORS.border,
-    elevation: 2,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.1,
-    shadowRadius: 2,
-  },
-  headerPanic: {
-    backgroundColor: COLORS.panicBackground,
-    borderBottomColor: COLORS.primary,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-  },
-  headerSubtitle: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 2,
   },
   headerLeft: {
     flex: 1,
   },
+  headerTitle: {
+    fontSize: 16,
+    fontWeight: '800',
+  },
+  headerSubtitle: {
+    fontSize: 11,
+    marginTop: 2,
+  },
   headerRight: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   vaultHeaderBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E3F2FD',
     borderWidth: 1,
-    borderColor: '#90CAF9',
     paddingHorizontal: 10,
     paddingVertical: 5,
-    borderRadius: 20,
+    borderRadius: 18,
     gap: 4,
   },
   vaultHeaderBtnIcon: {
@@ -508,136 +798,55 @@ const styles = StyleSheet.create({
   vaultHeaderBtnText: {
     fontSize: 12,
     fontWeight: '700',
-    color: COLORS.secondary,
   },
   trackingDot: {
     width: 10,
     height: 10,
     borderRadius: 5,
   },
-
-  // Error
   errorBanner: {
-    backgroundColor: COLORS.warning,
-    paddingHorizontal: 16,
-    paddingVertical: 8,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
   },
   errorText: {
-    color: COLORS.textPrimary,
-    fontSize: 13,
-    fontWeight: '500',
+    fontSize: 12,
+    fontWeight: '600',
   },
-
-  // Milestone 3 Dock (Status + RxJS Search)
   m3ControlDock: {
     paddingHorizontal: 12,
     paddingTop: 8,
-    paddingBottom: 4,
+    paddingBottom: 8,
     borderBottomWidth: 1,
   },
-
-  // Map
+  scopeRow: {
+    gap: 8,
+    paddingTop: 2,
+  },
+  scopeChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  scopeChipText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  mapWrapper: {
+    flex: 1,
+    position: 'relative',
+  },
   map: {
     flex: 1,
   },
-
-  // Web Styles
-  webMapContainer: {
-    flex: 1,
-    backgroundColor: '#EEF2F6',
-    padding: 16,
-  },
-  webMapHeader: {
-    backgroundColor: COLORS.surface,
-    padding: 16,
-    borderRadius: 12,
-    marginBottom: 16,
-    borderLeftWidth: 4,
-    borderLeftColor: COLORS.primary,
-  },
-  webMapTitle: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  webMapSubtitle: {
-    fontSize: 13,
-    color: COLORS.textSecondary,
-    marginTop: 4,
-  },
-  webList: {
-    flex: 1,
-  },
-  webListContent: {
-    paddingBottom: 160,
-  },
-  sectionHeader: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: COLORS.textPrimary,
-    marginBottom: 10,
-  },
-  webCard: {
-    backgroundColor: COLORS.surface,
-    padding: 14,
-    borderRadius: 10,
-    marginBottom: 10,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-  },
-  webCardGeofence: {
-    borderColor: COLORS.primary,
-    backgroundColor: '#FFF8F8',
-  },
-  webCardRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  webCardTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: COLORS.textPrimary,
-  },
-  webCardBadge: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.success,
-    backgroundColor: '#E8F5E9',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  geofenceTag: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: COLORS.primary,
-    backgroundColor: '#FFEBEE',
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  webCardSubtitle: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
-    marginTop: 4,
-  },
-  webCardDistance: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: COLORS.secondary,
-    marginTop: 6,
-  },
-
-  // My Location Button
   myLocationButton: {
     position: 'absolute',
-    right: 16,
-    bottom: 300,
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: COLORS.surface,
+    right: 12,
+    top: 12,
+    width: 42,
+    height: 42,
+    borderRadius: 21,
+    borderWidth: 1,
     alignItems: 'center',
     justifyContent: 'center',
     elevation: 4,
@@ -647,110 +856,199 @@ const styles = StyleSheet.create({
     shadowRadius: 4,
   },
   myLocationIcon: {
-    fontSize: 20,
+    fontSize: 19,
   },
 
-  // Info Cards
-  infoCard: {
-    position: 'absolute',
-    bottom: 180,
-    left: 16,
-    right: 80,
-    backgroundColor: COLORS.surface,
-    borderRadius: 12,
+  // Web Mode
+  webMapContainer: {
+    flex: 1,
+    padding: 14,
+  },
+  webMapHeader: {
     padding: 12,
-    elevation: 6,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 3 },
-    shadowOpacity: 0.2,
-    shadowRadius: 6,
+    borderRadius: 12,
+    marginBottom: 12,
     borderLeftWidth: 4,
-    borderLeftColor: COLORS.primary,
   },
-  hospitalCard: {
-    bottom: 100,
-    borderLeftColor: COLORS.secondary,
+  webMapTitle: {
+    fontSize: 15,
+    fontWeight: '800',
   },
-  infoCardHeader: {
+  webMapSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  webList: {
+    flex: 1,
+  },
+  webListContent: {
+    paddingBottom: 24,
+  },
+  sectionHeader: {
+    fontSize: 14,
+    fontWeight: '800',
+    marginBottom: 8,
+  },
+  webCard: {
+    padding: 12,
+    borderRadius: 10,
+    marginBottom: 8,
+    borderWidth: 1,
+  },
+  webCardRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 4,
+    gap: 8,
   },
-  infoCardLabel: {
-    fontSize: 11,
-    color: COLORS.textSecondary,
-    fontWeight: '600',
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
-  },
-  infoCardDistance: {
-    fontSize: 13,
-    color: COLORS.primary,
-    fontWeight: '700',
-  },
-  infoCardHospital: {
+  webCardTitle: {
+    flex: 1,
     fontSize: 14,
     fontWeight: '700',
-    color: COLORS.textPrimary,
-    marginBottom: 6,
   },
-  infoCardRow: {
+  webCardBadge: {
+    fontSize: 10,
+    fontWeight: '700',
+    color: '#16A34A',
+    backgroundColor: '#DCFCE7',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  geofenceTag: {
+    fontSize: 10,
+    fontWeight: '800',
+    color: '#DC2626',
+    backgroundColor: '#FEE2E2',
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 6,
+  },
+  webCardSubtitle: {
+    fontSize: 11,
+    marginTop: 4,
+  },
+  webCardDistance: {
+    fontSize: 12,
+    fontWeight: '600',
+    marginTop: 4,
+  },
+
+  // Non-overlapping Bottom Radar Dock
+  bottomDock: {
+    borderTopWidth: 1,
+    paddingHorizontal: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
+    gap: 8,
+  },
+  dockHospitalCard: {
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    borderRadius: 12,
+    padding: 10,
+  },
+  dockHeaderRow: {
     flexDirection: 'row',
+    justifyContent: 'space-between',
     alignItems: 'center',
     gap: 8,
   },
-  infoCardDetail: {
-    fontSize: 12,
-    color: COLORS.textSecondary,
+  dockLabel: {
+    flex: 1,
+    fontSize: 10,
+    fontWeight: '800',
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
   },
-  availableBadge: {
-    borderRadius: 8,
-    paddingHorizontal: 7,
+  dockDistance: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  dockHospitalName: {
+    fontSize: 14,
+    fontWeight: '800',
+    marginTop: 2,
+    marginBottom: 6,
+  },
+  dockMetaActions: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    gap: 8,
+  },
+  dockBadges: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+  },
+  dockDetail: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  miniBadge: {
+    borderRadius: 6,
+    paddingHorizontal: 6,
     paddingVertical: 2,
   },
-  availableText: {
-    color: COLORS.surface,
-    fontSize: 10,
-    fontWeight: '700',
+  miniBadgeText: {
+    color: '#FFFFFF',
+    fontSize: 9,
+    fontWeight: '800',
   },
-
-  // Panic Button
+  dockButtons: {
+    flexDirection: 'row',
+    gap: 6,
+  },
+  dockActionBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 8,
+  },
+  dockActionText: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  dockFooterRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+  },
+  dockAmbulanceStrip: {
+    flex: 1,
+    borderWidth: 1,
+    borderLeftWidth: 4,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
+  ambTitle: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  ambMeta: {
+    fontSize: 11,
+    marginTop: 2,
+  },
   panicButton: {
-    position: 'absolute',
-    bottom: 32,
-    alignSelf: 'center',
-    width: 120,
-    height: 120,
-    borderRadius: 60,
-    backgroundColor: COLORS.primary,
+    width: 78,
+    height: 54,
+    borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
-    elevation: 10,
-    shadowColor: COLORS.primary,
-    shadowOffset: { width: 0, height: 6 },
-    shadowOpacity: 0.5,
-    shadowRadius: 10,
-    borderWidth: 4,
-    borderColor: COLORS.primaryLight,
-  },
-  panicButtonActive: {
-    backgroundColor: COLORS.success,
-    borderColor: '#A5D6A7',
-    shadowColor: COLORS.success,
+    borderWidth: 2,
+    elevation: 4,
   },
   panicButtonIcon: {
-    fontSize: 32,
-    marginBottom: 4,
+    fontSize: 18,
   },
   panicButtonText: {
-    color: COLORS.surface,
-    fontSize: 11,
+    color: '#FFFFFF',
+    fontSize: 9,
     fontWeight: '900',
-    textAlign: 'center',
-    letterSpacing: 1,
+    letterSpacing: 0.5,
+    marginTop: 1,
   },
 });
 
 export default MapScreen;
-

@@ -1,6 +1,12 @@
 // Setup globals for Jest environment
 global.__DEV__ = true;
 
+// Mock global.fetch agar unit test tidak melakukan request HTTP nyata ke Overpass API
+global.fetch = jest.fn(async () => ({
+  ok: true,
+  json: async () => ({ elements: [] }),
+}));
+
 // Mock react-native ringan untuk test runner Node.js
 jest.mock('react-native', () => ({
   Platform: {

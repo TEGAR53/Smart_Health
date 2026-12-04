@@ -1,174 +1,156 @@
 // ============================================================
 // src/utils/mockData.ts
-// Data Mock Ambulans & Rumah Sakit — Milestone 1
-// Simulasi data real-time untuk demo & development
+// Data Rumah Sakit Nyata Se-Indonesia & Unit Ambulans Terdekat
+// Menggabungkan Direktori RS Nasional Indonesia (termasuk RS UMM)
+// dengan hasil pindaian live OpenStreetMap Overpass API.
 // ============================================================
 
-import { AmbulanceUnit, Hospital, Coordinates } from '../types';
+import { AmbulanceUnit, Coordinates, Hospital } from '../types';
 import {
   calculateHaversineDistance,
   estimateArrivalTime,
   isInsideGeofence,
 } from './haversine';
+import { INDONESIA_HOSPITALS_DIRECTORY } from './indonesiaHospitalsData';
 
 /** Radius geofencing default untuk notifikasi rumah sakit terdekat (5 km) */
 export const GEOFENCE_RADIUS_KM = 5;
 
 /**
- * Menghasilkan data mock ambulans terdekat berdasarkan lokasi pengguna.
- * Pada implementasi production, digantikan oleh WebSocket/Firebase stream.
- *
- * @param userLocation - Koordinat pengguna saat ini
- * @returns Array AmbulanceUnit yang sudah dihitung distanceKm & ETA
+ * Menggabungkan direktori rumah sakit Indonesia (termasuk RS UMM) dengan
+ * rumah sakit hasil pindaian Overpass OSM di sekitar lokasi pengguna.
+ * Duplikat berjarak < 350m dari RS kurasi dilewati agar metadata kurasi tetap prioritas.
  */
-export const getMockAmbulances = (userLocation: Coordinates): AmbulanceUnit[] => {
-  const rawAmbulances = [
+export const getMockHospitals = (
+  userLocation: Coordinates,
+  liveOsmHospitals: Hospital[] = []
+): Hospital[] => {
+  const curatedHospitals: Hospital[] = INDONESIA_HOSPITALS_DIRECTORY.map((item) => {
+    const distanceKm = calculateHaversineDistance(userLocation, item.location);
+    return {
+      ...item,
+      distanceKm,
+      isInsideGeofence: isInsideGeofence(
+        userLocation,
+        item.location,
+        GEOFENCE_RADIUS_KM
+      ),
+      source: 'CURATED' as const,
+    };
+  });
+
+  // Gabungkan OSM live hospitals yang belum ada di direktori kurasi
+  const merged: Hospital[] = [...curatedHospitals];
+  for (const osmHosp of liveOsmHospitals) {
+    const isDuplicate = curatedHospitals.some((curated) => {
+      const distBetween = calculateHaversineDistance(
+        curated.location,
+        osmHosp.location
+      );
+      const sameName =
+        curated.name.toLowerCase().includes(osmHosp.name.toLowerCase()) ||
+        osmHosp.name.toLowerCase().includes((curated.shortName || '').toLowerCase());
+      return distBetween < 0.35 || (sameName && distBetween < 2.0);
+    });
+
+    if (!isDuplicate) {
+      const distanceKm = calculateHaversineDistance(
+        userLocation,
+        osmHosp.location
+      );
+      merged.push({
+        ...osmHosp,
+        distanceKm,
+        isInsideGeofence: isInsideGeofence(
+          userLocation,
+          osmHosp.location,
+          GEOFENCE_RADIUS_KM
+        ),
+      });
+    }
+  }
+
+  return merged.sort((a, b) => a.distanceKm - b.distanceKm);
+};
+
+/**
+ * Menghasilkan unit ambulans aktif yang berbasis di rumah sakit terdekat
+ * dari posisi GPS pengguna saat ini.
+ */
+export const getMockAmbulances = (
+  userLocation: Coordinates,
+  liveOsmHospitals: Hospital[] = []
+): AmbulanceUnit[] => {
+  const nearestHospitals = getMockHospitals(userLocation, liveOsmHospitals).slice(0, 5);
+
+  const ambulanceTemplates = [
     {
       id: 'AMB-001',
-      plateNumber: 'B 1234 RSP',
+      plateNumber: 'N 1190 UMM',
       driverName: 'Ahmad Fauzi',
       status: 'AVAILABLE' as const,
-      location: {
-        latitude: userLocation.latitude + 0.015,
-        longitude: userLocation.longitude + 0.012,
-      },
-      hospitalName: 'RSUD Dr. Soetomo',
-      phoneNumber: '(021) 500-119',
+      latOffset: 0.004,
+      lngOffset: 0.003,
     },
     {
       id: 'AMB-002',
-      plateNumber: 'B 5678 RSP',
+      plateNumber: 'N 5678 RSS',
       driverName: 'Budi Santoso',
       status: 'AVAILABLE' as const,
-      location: {
-        latitude: userLocation.latitude - 0.020,
-        longitude: userLocation.longitude + 0.018,
-      },
-      hospitalName: 'RS Siloam',
-      phoneNumber: '(021) 500-911',
+      latOffset: -0.006,
+      lngOffset: 0.005,
     },
     {
       id: 'AMB-003',
-      plateNumber: 'B 9012 RSP',
+      plateNumber: 'N 9012 RSU',
       driverName: 'Siti Rahma',
       status: 'ON_MISSION' as const,
-      location: {
-        latitude: userLocation.latitude + 0.030,
-        longitude: userLocation.longitude - 0.025,
-      },
-      hospitalName: 'RS Medistra',
-      phoneNumber: '(021) 526-6868',
+      latOffset: 0.009,
+      lngOffset: -0.007,
     },
     {
       id: 'AMB-004',
       plateNumber: 'B 3456 RSP',
       driverName: 'Eko Prasetyo',
       status: 'AVAILABLE' as const,
-      location: {
-        latitude: userLocation.latitude + 0.008,
-        longitude: userLocation.longitude - 0.015,
-      },
-      hospitalName: 'RS Pondok Indah',
-      phoneNumber: '(021) 765-7525',
+      latOffset: -0.005,
+      lngOffset: -0.008,
     },
     {
       id: 'AMB-005',
-      plateNumber: 'B 7890 RSP',
+      plateNumber: 'B 7890 RSH',
       driverName: 'Dewi Anggraini',
       status: 'RETURNING' as const,
-      location: {
-        latitude: userLocation.latitude - 0.040,
-        longitude: userLocation.longitude - 0.035,
-      },
-      hospitalName: 'RS Hermina',
-      phoneNumber: '(021) 788-0756',
+      latOffset: 0.012,
+      lngOffset: 0.010,
     },
   ];
 
-  return rawAmbulances.map((amb) => {
-    const distanceKm = calculateHaversineDistance(userLocation, amb.location);
-    return {
-      ...amb,
-      distanceKm,
-      estimatedArrivalMinutes: estimateArrivalTime(distanceKm),
-    };
-  }).sort((a, b) => a.distanceKm - b.distanceKm);
+  return ambulanceTemplates
+    .map((tpl, idx) => {
+      const baseHosp = nearestHospitals[idx % nearestHospitals.length];
+      const ambLocation: Coordinates = baseHosp
+        ? {
+            latitude: baseHosp.location.latitude + tpl.latOffset * 0.35,
+            longitude: baseHosp.location.longitude + tpl.lngOffset * 0.35,
+          }
+        : {
+            latitude: userLocation.latitude + tpl.latOffset,
+            longitude: userLocation.longitude + tpl.lngOffset,
+          };
+
+      const distanceKm = calculateHaversineDistance(userLocation, ambLocation);
+      return {
+        id: tpl.id,
+        plateNumber: tpl.plateNumber,
+        driverName: tpl.driverName,
+        status: tpl.status,
+        location: ambLocation,
+        distanceKm,
+        estimatedArrivalMinutes: estimateArrivalTime(distanceKm),
+        hospitalName: baseHosp ? baseHosp.shortName || baseHosp.name : 'RS Siaga Darurat',
+        phoneNumber: baseHosp ? baseHosp.emergencyPhone : '119',
+      };
+    })
+    .sort((a, b) => a.distanceKm - b.distanceKm);
 };
-
-/**
- * Menghasilkan data mock rumah sakit terdekat berdasarkan lokasi pengguna.
- * Mencakup kalkulasi geofencing untuk notifikasi kedekatan.
- *
- * @param userLocation - Koordinat pengguna saat ini
- * @returns Array Hospital dengan status geofence dan jarak Haversine
- */
-export const getMockHospitals = (userLocation: Coordinates): Hospital[] => {
-  const rawHospitals = [
-    {
-      id: 'HOSP-001',
-      name: 'RSUD Dr. Soetomo',
-      address: 'Jl. Mayjen Prof. Dr. Moestopo 6-8',
-      location: {
-        latitude: userLocation.latitude + 0.025,
-        longitude: userLocation.longitude + 0.020,
-      },
-      phone: '(031) 501-1448',
-      emergencyPhone: '119',
-      availableBeds: 42,
-      hasICU: true,
-      hasTraumaCenter: true,
-    },
-    {
-      id: 'HOSP-002',
-      name: 'RS Siloam',
-      address: 'Jl. HR Rasuna Said Kav. 62',
-      location: {
-        latitude: userLocation.latitude - 0.018,
-        longitude: userLocation.longitude + 0.030,
-      },
-      phone: '(021) 2996-9999',
-      emergencyPhone: '(021) 2996-9900',
-      availableBeds: 15,
-      hasICU: true,
-      hasTraumaCenter: false,
-    },
-    {
-      id: 'HOSP-003',
-      name: 'RS Medistra',
-      address: 'Jl. Gatot Subroto Kav. 59',
-      location: {
-        latitude: userLocation.latitude + 0.045,
-        longitude: userLocation.longitude - 0.015,
-      },
-      phone: '(021) 526-6868',
-      emergencyPhone: '(021) 526-6868',
-      availableBeds: 8,
-      hasICU: true,
-      hasTraumaCenter: true,
-    },
-    {
-      id: 'HOSP-004',
-      name: 'Puskesmas Setia Budi',
-      address: 'Jl. Setia Budi Utara No. 7',
-      location: {
-        latitude: userLocation.latitude + 0.005,
-        longitude: userLocation.longitude + 0.004,
-      },
-      phone: '(021) 525-8980',
-      emergencyPhone: '119',
-      availableBeds: 5,
-      hasICU: false,
-      hasTraumaCenter: false,
-    },
-  ];
-
-  return rawHospitals.map((hosp) => {
-    const distanceKm = calculateHaversineDistance(userLocation, hosp.location);
-    return {
-      ...hosp,
-      distanceKm,
-      isInsideGeofence: isInsideGeofence(userLocation, hosp.location, GEOFENCE_RADIUS_KM),
-    };
-  }).sort((a, b) => a.distanceKm - b.distanceKm);
-};
-

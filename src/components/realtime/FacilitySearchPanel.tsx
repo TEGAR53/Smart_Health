@@ -37,11 +37,15 @@ const FILTER_OPTIONS: FilterChipItem[] = [
 interface FacilitySearchPanelProps {
   showResultsList?: boolean;
   onSelectFacility?: () => void;
+  onSelectHospital?: (hospital: Hospital) => void;
+  onSelectAmbulance?: (ambulance: AmbulanceUnit) => void;
 }
 
 export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
   showResultsList = true,
   onSelectFacility,
+  onSelectHospital,
+  onSelectAmbulance,
 }) => {
   const themeMode = useAppStore(selectThemeMode);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
@@ -72,7 +76,7 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
           style={[styles.searchInput, { color: colors.textPrimary }]}
           value={query}
           onChangeText={setQuery}
-          placeholder="Cari RS, ambulans, plat nomor, ICU..."
+          placeholder="Cari RS se-Indonesia (mis. UMM, RSSA, RSCM, Malang)..."
           placeholderTextColor={colors.textDisabled}
           accessibilityLabel="Cari fasilitas kesehatan atau ambulans"
         />
@@ -174,14 +178,17 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
             </View>
           ) : (
             <>
-              {filteredHospitals.slice(0, 3).map((hosp: Hospital) => (
+              {filteredHospitals.slice(0, 6).map((hosp: Hospital) => (
                 <TouchableOpacity
                   key={hosp.id}
                   style={[
                     styles.resultCard,
                     { backgroundColor: colors.surfaceCard, borderColor: colors.border },
                   ]}
-                  onPress={onSelectFacility}
+                  onPress={() => {
+                    onSelectHospital?.(hosp);
+                    onSelectFacility?.();
+                  }}
                   activeOpacity={0.8}
                 >
                   <View style={styles.resultTop}>
@@ -193,6 +200,7 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
                     </Text>
                   </View>
                   <Text style={[styles.resultSub, { color: colors.textSecondary }]}>
+                    {hosp.city ? `${hosp.city}, ${hosp.province} • ` : ''}
                     {hosp.address} • 🛏 {hosp.availableBeds} bed
                   </Text>
                 </TouchableOpacity>
@@ -205,7 +213,10 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
                     styles.resultCard,
                     { backgroundColor: colors.surfaceCard, borderColor: colors.border },
                   ]}
-                  onPress={onSelectFacility}
+                  onPress={() => {
+                    onSelectAmbulance?.(amb);
+                    onSelectFacility?.();
+                  }}
                   activeOpacity={0.8}
                 >
                   <View style={styles.resultTop}>
@@ -224,6 +235,38 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
               ))}
             </>
           )}
+        </View>
+      )}
+
+      {/* Quick-Jump Dropdown di Radar Peta saat mengetik query */}
+      {!showResultsList && query.trim().length > 0 && filteredHospitals.length > 0 && (
+        <View
+          style={[
+            styles.quickJumpBox,
+            { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+          ]}
+        >
+          {filteredHospitals.slice(0, 4).map((hosp: Hospital) => (
+            <TouchableOpacity
+              key={hosp.id}
+              style={[styles.quickJumpRow, { borderBottomColor: colors.border }]}
+              onPress={() => {
+                onSelectHospital?.(hosp);
+                onSelectFacility?.();
+              }}
+              activeOpacity={0.75}
+            >
+              <Text
+                style={[styles.quickJumpName, { color: colors.textPrimary }]}
+                numberOfLines={1}
+              >
+                🏥 {hosp.name}
+              </Text>
+              <Text style={[styles.quickJumpMeta, { color: colors.secondary }]}>
+                {hosp.city ?? 'Indonesia'} • {formatDistance(hosp.distanceKm)} →
+              </Text>
+            </TouchableOpacity>
+          ))}
         </View>
       )}
     </View>
@@ -341,6 +384,30 @@ const styles = StyleSheet.create({
     fontSize: 11,
     marginTop: 4,
     textAlign: 'center',
+  },
+  quickJumpBox: {
+    borderWidth: 1,
+    borderRadius: 10,
+    marginTop: 4,
+    overflow: 'hidden',
+  },
+  quickJumpRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    borderBottomWidth: 0.5,
+    gap: 8,
+  },
+  quickJumpName: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: '700',
+  },
+  quickJumpMeta: {
+    fontSize: 11,
+    fontWeight: '700',
   },
 });
 

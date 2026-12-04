@@ -228,4 +228,55 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(receivedCount).toBeGreaterThan(countBeforeBg);
     });
   });
+
+  // ── 4. RS UMM & Radar Rumah Sakit Se-Indonesia ────────────────
+  describe('Indonesian Hospitals Radar & RS Universitas Muhammadiyah Malang', () => {
+    it('menyertakan RS Universitas Muhammadiyah Malang dengan koordinat & info IGD akurat', () => {
+      const ummCoord = { latitude: -7.92488, longitude: 112.59974 };
+      const hospitalsFromMalang = getMockHospitals(ummCoord);
+
+      const rsUmm = hospitalsFromMalang.find((h) => h.id === 'ID-MLG-UMM');
+      expect(rsUmm).toBeDefined();
+      expect(rsUmm?.name).toBe('RS Universitas Muhammadiyah Malang');
+      expect(rsUmm?.city).toBe('Malang');
+      expect(rsUmm?.distanceKm).toBeCloseTo(0, 2);
+      expect(rsUmm?.isInsideGeofence).toBe(true);
+      expect(rsUmm?.hasICU).toBe(true);
+
+      // Pencarian berdasarkan singkatan 'UMM' maupun kota 'Malang' terbaca jelas
+      const searchUmm = filterFacilitiesSync('umm', 'ALL', {
+        ambulances: sampleAmbulances,
+        hospitals: hospitalsFromMalang,
+        isOffline: false,
+      });
+      expect(searchUmm.hospitals.some((h) => h.id === 'ID-MLG-UMM')).toBe(true);
+    });
+
+    it('mencakup rumah sakit rujukan nasional dari Aceh hingga Papua tanpa duplikasi', () => {
+      const allIndonesianHospitals = getMockHospitals(userCoord, [
+        {
+          id: 'OSM-99999',
+          name: 'Rumah Sakit Umum Daerah Kota Batu',
+          shortName: 'RSUD Kota Batu',
+          address: 'Kota Batu',
+          city: 'Batu',
+          province: 'Jawa Timur',
+          location: { latitude: -7.8825, longitude: 112.5364 },
+          phone: '(0341) 591234',
+          emergencyPhone: '119',
+          distanceKm: 0,
+          isInsideGeofence: false,
+          availableBeds: 20,
+          hasICU: true,
+          hasTraumaCenter: false,
+          source: 'OSM_LIVE',
+        },
+      ]);
+
+      expect(allIndonesianHospitals.some((h) => h.city === 'Banda Aceh')).toBe(true);
+      expect(allIndonesianHospitals.some((h) => h.city === 'Jayapura')).toBe(true);
+      expect(allIndonesianHospitals.some((h) => h.city === 'Makassar')).toBe(true);
+      expect(allIndonesianHospitals.some((h) => h.id === 'OSM-99999')).toBe(true);
+    });
+  });
 });
