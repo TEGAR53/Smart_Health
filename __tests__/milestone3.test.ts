@@ -21,6 +21,10 @@ import {
   loadOfflineOutbox,
   saveFacilitiesSnapshot,
 } from '../src/services/offlineFallbackCache';
+import {
+  fetchHospitalsFromSupabase,
+  submitSosDispatchToSupabase,
+} from '../src/services/supabaseClient';
 import { getMockAmbulances, getMockHospitals } from '../src/utils/mockData';
 import { MAP_CONFIG } from '../src/constants';
 import { FacilitySearchResult, SearchQueryPayload } from '../src/types';
@@ -305,6 +309,25 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(latestNearestAmbHospital).toBe('RS UMM');
 
       streamManager.stop();
+    });
+
+    it('mengambil data RS dari Supabase dan mengirim sinyal SOS ketika konfigurasi aktif', async () => {
+      process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+
+      const hospitals = await fetchHospitalsFromSupabase({
+        latitude: -7.92488,
+        longitude: 112.59974,
+      });
+      expect(hospitals.length).toBeGreaterThan(0);
+      expect(hospitals[0].source).toBe('SUPABASE');
+      expect(hospitals[0].name).toBe('RS Universitas Muhammadiyah Malang');
+
+      const delivered = await submitSosDispatchToSupabase('LIVE-TEST-1', 'PANIC_DISPATCH', {
+        location: { latitude: -7.92488, longitude: 112.59974 },
+        nearestHospitalId: 'ID-MLG-UMM',
+      });
+      expect(delivered).toBe(true);
     });
   });
 });

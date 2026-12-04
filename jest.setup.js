@@ -87,8 +87,15 @@ jest.mock('expo-file-system/legacy', () => ({
 
 // Mock permissions
 jest.mock('expo-location', () => ({
+  Accuracy: { High: 4, Balanced: 3, BestForNavigation: 6 },
   getForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
   requestForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+  getLastKnownPositionAsync: jest.fn(async () => null),
+  getCurrentPositionAsync: jest.fn(async () => ({
+    coords: { latitude: -7.92488, longitude: 112.59974, accuracy: 5, altitude: null, altitudeAccuracy: null, heading: null, speed: null },
+    timestamp: Date.now(),
+  })),
+  watchPositionAsync: jest.fn(async () => ({ remove: jest.fn() })),
 }));
 
 jest.mock('expo-image-picker', () => ({
@@ -96,4 +103,45 @@ jest.mock('expo-image-picker', () => ({
   requestCameraPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
   getMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
   requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
+}));
+
+// Mock @supabase/supabase-js agar Jest berjalan offline & deterministik
+const mockSupabaseChannel = {
+  on: jest.fn().mockReturnThis(),
+  subscribe: jest.fn().mockReturnThis(),
+};
+
+jest.mock('@supabase/supabase-js', () => ({
+  createClient: jest.fn(() => ({
+    from: jest.fn((table) => ({
+      select: jest.fn(async () => {
+        if (table === 'hospitals') {
+          return {
+            data: [
+              {
+                id: 'ID-MLG-UMM',
+                name: 'RS Universitas Muhammadiyah Malang',
+                short_name: 'RS UMM',
+                address: 'Jl. Raya Tlogomas No.45, Malang',
+                city: 'Malang',
+                province: 'Jawa Timur',
+                latitude: -7.92488,
+                longitude: 112.59974,
+                phone: '(0341) 561666',
+                emergency_phone: '(0341) 561629',
+                available_beds: 28,
+                has_icu: true,
+                has_trauma_center: true,
+              },
+            ],
+            error: null,
+          };
+        }
+        return { data: [], error: null };
+      }),
+      insert: jest.fn(async () => ({ error: null })),
+    })),
+    channel: jest.fn(() => mockSupabaseChannel),
+    removeChannel: jest.fn(async () => {}),
+  })),
 }));

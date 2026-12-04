@@ -88,7 +88,7 @@ export interface Hospital {
   availableBeds: number;
   hasICU: boolean;
   hasTraumaCenter: boolean;
-  source?: 'CURATED' | 'OSM_LIVE';
+  source?: 'CURATED' | 'OSM_LIVE' | 'SUPABASE';
 }
 
 // ============================================================
@@ -213,7 +213,7 @@ export interface OfflineQueuedEvent {
  */
 export interface RealtimeTelemetryEvent {
   eventId: string;
-  channel: 'WEBSOCKET' | 'SIMULATED_WS' | 'OFFLINE_CACHE';
+  channel: 'SUPABASE_REALTIME' | 'WEBSOCKET' | 'SIMULATED_WS' | 'OFFLINE_CACHE';
   timestamp: number;
   ambulances: AmbulanceUnit[];
   hospitals: Hospital[];

@@ -28,6 +28,13 @@ import {
   scanLiveIndonesiaHospitalsAround,
 } from './overpassHospitalRadar';
 import {
+  fetchAmbulancesFromSupabase,
+  fetchHospitalsFromSupabase,
+  isSupabaseConfigured,
+  submitSosDispatchToSupabase,
+  subscribeSupabaseRealtime,
+} from './supabaseClient';
+import {
   createOfflineEvent,
   loadFacilitiesSnapshot,
   loadOfflineOutbox,
@@ -116,6 +123,8 @@ export function evolveTelemetrySnapshot(
  */
 export class RealtimeEmergencyStreamManager {
   private ws: WebSocket | null = null;
+  private supabaseUnsubscribe: (() => void) | null = null;
+  private supabaseConnected = false;
   private config: RealtimeStreamConfig | null = null;
   private streamSub: Subscription | null = null;
 
@@ -160,9 +169,17 @@ export class RealtimeEmergencyStreamManager {
       }
     }
 
-    // 2. Hubungkan WebSocket jika endpoint disediakan
+    // 2. Hubungkan WebSocket jika endpoint disediakan & berlangganan Supabase Realtime
     if (config.wsUrl && typeof WebSocket !== 'undefined') {
       this.connectWebSocket(config.wsUrl);
+    }
+
+    if (isSupabaseConfigured()) {
+      this.supabaseUnsubscribe = subscribeSupabaseRealtime(() => {
+        if (!this.offlineOverride$.getValue()) {
+          void this.refreshFromCloudAndEmit();
+        }
+      });
     }
 
     // 3. Bangun RxJS pipeline yang adaptif terhadap lifecycle (active vs background) & status offline
@@ -232,8 +249,7 @@ export class RealtimeEmergencyStreamManager {
       ? getCachedOsmHospitals()
       : await scanLiveIndonesiaHospitalsAround(userCoord, 15000);
 
-    this.cachedHospitals = getMockHospitals(userCoord, osmHospitals);
-    this.cachedAmbulances = getMockAmbulances(userCoord, osmHospitals);
+    await this.hydrateWithSupabaseAndFallback(userCoord, osmHospitals, isOffline);
 
     const now = Date.now();
     await saveFacilitiesSnapshot(this.cachedAmbulances, this.cachedHospitals);
@@ -241,11 +257,76 @@ export class RealtimeEmergencyStreamManager {
 
     this.config.onTelemetryReceived({
       eventId: `GPS-ANCHOR-${now}`,
-      channel: isOffline ? 'OFFLINE_CACHE' : 'SIMULATED_WS',
+      channel: isOffline
+        ? 'OFFLINE_CACHE'
+        : this.supabaseConnected
+        ? 'SUPABASE_REALTIME'
+        : 'SIMULATED_WS',
       timestamp: now,
       ambulances: this.cachedAmbulances,
       hospitals: this.cachedHospitals,
       message: `Radar terkunci di lokasi GPS Anda (${this.cachedHospitals[0]?.shortName ?? 'Sekitar'})`,
+    });
+  }
+
+  /**
+   * Mengambil data rumah sakit & ambulans dari Supabase lalu menggabungkan dengan
+   * OpenStreetMap + direktori lokal agar selalu lengkap dan terjangkar ke kota pengguna.
+   */
+  private async hydrateWithSupabaseAndFallback(
+    userCoord: Coordinates,
+    osmHospitals: Hospital[],
+    isOffline: boolean
+  ): Promise<void> {
+    if (!isOffline && isSupabaseConfigured()) {
+      const [supaHospitals, supaAmbulances] = await Promise.all([
+        fetchHospitalsFromSupabase(userCoord),
+        fetchAmbulancesFromSupabase(userCoord),
+      ]);
+
+      if (supaHospitals.length > 0) {
+        this.supabaseConnected = true;
+        // Gabungkan RS dari Supabase dengan hasil Overpass OSM lokal
+        const combinedHosp: Hospital[] = [...supaHospitals];
+        for (const osm of osmHospitals) {
+          const exists = supaHospitals.some(
+            (sh) => calculateHaversineDistance(sh.location, osm.location) < 0.35
+          );
+          if (!exists) combinedHosp.push(osm);
+        }
+        this.cachedHospitals = combinedHosp.sort((a, b) => a.distanceKm - b.distanceKm);
+
+        const hasLocalSupaAmb =
+          supaAmbulances.length > 0 && supaAmbulances[0].distanceKm <= 30;
+        this.cachedAmbulances = hasLocalSupaAmb
+          ? supaAmbulances
+          : getMockAmbulances(userCoord, combinedHosp);
+        return;
+      }
+    }
+
+    this.supabaseConnected = false;
+    this.cachedHospitals = getMockHospitals(userCoord, osmHospitals);
+    this.cachedAmbulances = getMockAmbulances(userCoord, osmHospitals);
+  }
+
+  private async refreshFromCloudAndEmit(): Promise<void> {
+    if (!this.config) return;
+    const userCoord = this.config.getUserLocation() ?? MAP_CONFIG.DEFAULT_LOCATION;
+    await this.hydrateWithSupabaseAndFallback(
+      userCoord,
+      getCachedOsmHospitals(),
+      false
+    );
+    const now = Date.now();
+    this.config.onLastSyncedUpdated?.(now);
+    this.config.onTelemetryReceived({
+      eventId: `SUPA-RT-${now}`,
+      channel: this.supabaseConnected ? 'SUPABASE_REALTIME' : 'SIMULATED_WS',
+      timestamp: now,
+      ambulances: this.cachedAmbulances,
+      hospitals: this.cachedHospitals,
+      message: `Supabase Realtime: Data RS & ambulans diperbarui langsung`,
     });
   }
 
@@ -295,16 +376,13 @@ export class RealtimeEmergencyStreamManager {
 
     this.updateStatus('ONLINE');
 
-    // Pindai rumah sakit sekitar via Overpass API secara non-blocking pada tick awal / berkala
+    // Pindai rumah sakit sekitar via Supabase + Overpass API pada tick awal / berkala
     if (realUserCoord && (tick === 0 || tick % 12 === 0)) {
       const osmHospitals = await scanLiveIndonesiaHospitalsAround(realUserCoord, 15000);
-      if (osmHospitals.length > 0) {
-        this.cachedHospitals = getMockHospitals(realUserCoord, osmHospitals);
-        this.cachedAmbulances = getMockAmbulances(realUserCoord, osmHospitals);
-      }
+      await this.hydrateWithSupabaseAndFallback(realUserCoord, osmHospitals, false);
     }
 
-    // Evolusi telemetri real-time (atau menerima update dari WebSocket)
+    // Evolusi telemetri real-time (atau menerima update dari WebSocket / Supabase)
     const evolved = evolveTelemetrySnapshot(
       this.cachedAmbulances,
       this.cachedHospitals,
@@ -322,9 +400,16 @@ export class RealtimeEmergencyStreamManager {
     }
     this.config.onLastSyncedUpdated?.(now);
 
+    const activeChannel =
+      this.ws && this.ws.readyState === WebSocket.OPEN
+        ? 'WEBSOCKET'
+        : this.supabaseConnected
+        ? 'SUPABASE_REALTIME'
+        : 'SIMULATED_WS';
+
     return {
       eventId: `EVT-${now}-${tick}`,
-      channel: this.ws && this.ws.readyState === WebSocket.OPEN ? 'WEBSOCKET' : 'SIMULATED_WS',
+      channel: activeChannel,
       timestamp: now,
       ambulances: evolved.ambulances,
       hospitals: evolved.hospitals,
@@ -470,13 +555,18 @@ export class RealtimeEmergencyStreamManager {
       return { delivered: false, queued: true, eventId: queuedEvent.id };
     }
 
+    const eventId = `LIVE-${Date.now()}`;
     if (this.ws && this.ws.readyState === WebSocket.OPEN) {
       this.ws.send(JSON.stringify({ type, payload, timestamp: Date.now() }));
     }
 
+    if (isSupabaseConfigured()) {
+      await submitSosDispatchToSupabase(eventId, type, payload);
+    }
+
     const now = Date.now();
     this.config?.onLastSyncedUpdated?.(now);
-    return { delivered: true, queued: false, eventId: `LIVE-${now}` };
+    return { delivered: true, queued: false, eventId };
   }
 
   /**
@@ -487,9 +577,12 @@ export class RealtimeEmergencyStreamManager {
     if (this.offlineOverride$.getValue()) return 0;
 
     const count = this.offlineQueue.length;
-    if (this.ws && this.ws.readyState === WebSocket.OPEN) {
-      for (const item of this.offlineQueue) {
+    for (const item of this.offlineQueue) {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify(item));
+      }
+      if (isSupabaseConfigured()) {
+        await submitSosDispatchToSupabase(item.id, item.type, item.payload);
       }
     }
 
@@ -515,6 +608,10 @@ export class RealtimeEmergencyStreamManager {
     if (this.streamSub) {
       this.streamSub.unsubscribe();
       this.streamSub = null;
+    }
+    if (this.supabaseUnsubscribe) {
+      this.supabaseUnsubscribe();
+      this.supabaseUnsubscribe = null;
     }
     if (this.ws) {
       this.ws.close();
