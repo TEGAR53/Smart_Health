@@ -1,7 +1,7 @@
 // ============================================================
 // src/types/index.ts
 // Global Type Definitions — Smart Health Emergency Response
-// Milestone 1 (LBS & Mapping) & Milestone 2 (Secure Storage & Scoped Storage)
+// Milestone 1 (LBS), Milestone 2 (Secure Storage), & Milestone 3 (RxJS + Real-Time)
 // ============================================================
 
 /**
@@ -148,8 +148,76 @@ export interface PermissionStatusDetail {
   status: 'granted' | 'denied' | 'undetermined';
 }
 
+// ============================================================
+// MILESTONE 3: REAL-TIME PIPELINE, RXJS & OFFLINE FALLBACK TYPES
+// ============================================================
+
 /**
- * State Zustand Terpadu (Milestone 1 + Milestone 2)
+ * Filter kategori fasilitas kesehatan & ambulans untuk RxJS search pipeline
+ */
+export type FacilityFilterType =
+  | 'ALL'
+  | 'AVAILABLE_AMBULANCE'
+  | 'ICU_ONLY'
+  | 'TRAUMA_ONLY'
+  | 'GEOFENCE_ONLY';
+
+/**
+ * Payload input untuk RxJS reactive search stream
+ */
+export interface SearchQueryPayload {
+  query: string;
+  filter: FacilityFilterType;
+}
+
+/**
+ * Output hasil pencarian terproses dari RxJS pipeline
+ */
+export interface FacilitySearchResult {
+  query: string;
+  filter: FacilityFilterType;
+  ambulances: AmbulanceUnit[];
+  hospitals: Hospital[];
+  totalMatches: number;
+  source: 'REALTIME_STREAM' | 'OFFLINE_CACHE';
+  processedAt: number;
+}
+
+/**
+ * Status konektivitas stream real-time (WebSocket / Network)
+ */
+export type RealtimeConnectionStatus = 'ONLINE' | 'RECONNECTING' | 'OFFLINE_FALLBACK';
+
+/**
+ * Status siklus hidup aplikasi untuk background task processing
+ */
+export type AppLifecycleState = 'active' | 'background' | 'inactive';
+
+/**
+ * Event darurat yang diantrekan saat kondisi koneksi terputus (Graceful Offline Fallback)
+ */
+export interface OfflineQueuedEvent {
+  id: string;
+  type: 'PANIC_DISPATCH' | 'LOCATION_PING' | 'MEDICAL_SYNC';
+  payload: Record<string, unknown>;
+  createdAt: number;
+  retryCount: number;
+}
+
+/**
+ * Event pembaruan telemetri real-time (ambulans bergerak & ketersediaan bed RS)
+ */
+export interface RealtimeTelemetryEvent {
+  eventId: string;
+  channel: 'WEBSOCKET' | 'SIMULATED_WS' | 'OFFLINE_CACHE';
+  timestamp: number;
+  ambulances: AmbulanceUnit[];
+  hospitals: Hospital[];
+  message: string;
+}
+
+/**
+ * State Zustand Terpadu (Milestone 1 + Milestone 2 + Milestone 3)
  */
 export interface AppState {
   // --- Modul Lokasi & Pemetaan (M1) ---
@@ -170,6 +238,16 @@ export interface AppState {
   medicalDocuments: MedicalDocument[];
   isSecurityUnlocked: boolean;
   isStorageLoading: boolean;
+
+  // --- Modul Real-Time Pipeline & Offline Fallbacks (M3) ---
+  connectionStatus: RealtimeConnectionStatus;
+  isSimulatedOffline: boolean;
+  lastSyncedAt: number | null;
+  realtimeFeedLog: string | null;
+  offlineQueue: OfflineQueuedEvent[];
+  searchQuery: string;
+  activeFilter: FacilityFilterType;
+  appLifecycleState: AppLifecycleState;
 
   // --- Modul Tema & UI ---
   themeMode: 'light' | 'dark';
@@ -195,6 +273,19 @@ export interface AppState {
   removeMedicalDocument: (id: string) => void;
   setSecurityUnlocked: (unlocked: boolean) => void;
   setStorageLoading: (loading: boolean) => void;
+
+  // --- Actions M3 ---
+  setConnectionStatus: (status: RealtimeConnectionStatus) => void;
+  setSimulatedOffline: (offline: boolean) => void;
+  setLastSyncedAt: (timestamp: number | null) => void;
+  setRealtimeFeedLog: (log: string | null) => void;
+  setOfflineQueue: (queue: OfflineQueuedEvent[]) => void;
+  enqueueOfflineEvent: (event: OfflineQueuedEvent) => void;
+  removeOfflineEvent: (id: string) => void;
+  clearOfflineQueue: () => void;
+  setSearchQuery: (query: string) => void;
+  setActiveFilter: (filter: FacilityFilterType) => void;
+  setAppLifecycleState: (lifecycle: AppLifecycleState) => void;
 
   // --- Actions Tema & Sinyal Darurat ---
   toggleThemeMode: () => void;

@@ -16,6 +16,7 @@ import {
   Alert,
   Image,
   ActivityIndicator,
+  SafeAreaView,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAppStore } from '../../store/locationStore';
@@ -33,6 +34,29 @@ import {
 import { requestJustInTimePermission } from '../../services/permissionManager';
 import { LIGHT_THEME, DARK_THEME, COLORS } from '../../constants';
 import { BloodType, EmergencyContact, MedicalDocument } from '../../types';
+
+export const CATEGORY_MAP: Record<
+  MedicalDocument['category'],
+  { label: string; icon: string; color: string; bgColor: string }
+> = {
+  BPJS: { label: 'BPJS Kesehatan', icon: '💳', color: '#1D4ED8', bgColor: '#DBEAFE' },
+  KTP: { label: 'KTP Pasien', icon: '🪪', color: '#047857', bgColor: '#D1FAE5' },
+  RESEP: { label: 'Resep Obat', icon: '💊', color: '#B45309', bgColor: '#FEF3C7' },
+  HASIL_LAB: { label: 'Hasil Laboratorium', icon: '🔬', color: '#6D28D9', bgColor: '#EDE9FE' },
+  SURAT_RUJUKAN: { label: 'Surat Rujukan', icon: '📋', color: '#B91C1C', bgColor: '#FEE2E2' },
+  LAINNYA: { label: 'Dokumen Medis', icon: '📁', color: '#374151', bgColor: '#F3F4F6' },
+};
+
+const formatUploadedDate = (timestamp: number): string => {
+  const d = new Date(timestamp);
+  return d.toLocaleDateString('id-ID', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+};
 
 interface MedicalVaultModalProps {
   visible: boolean;
@@ -69,6 +93,11 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const [contactName, setContactName] = useState<string>('');
   const [contactRelation, setContactRelation] = useState<string>('Keluarga');
   const [contactPhone, setContactPhone] = useState<string>('');
+
+  // Form State Dokumen Medis Scoped Storage
+  const [selectedDocCategory, setSelectedDocCategory] = useState<MedicalDocument['category']>('BPJS');
+  const [customDocNotes, setCustomDocNotes] = useState<string>('');
+  const [previewDoc, setPreviewDoc] = useState<MedicalDocument | null>(null);
 
   // Muat data terenkripsi dan berkas lokal saat modal dibuka
   useEffect(() => {
@@ -212,31 +241,40 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
       const result = useCamera
         ? await ImagePicker.launchCameraAsync({
             mediaTypes: ['images'],
-            quality: 0.8,
+            quality: 0.85,
             allowsEditing: true,
           })
         : await ImagePicker.launchImageLibraryAsync({
             mediaTypes: ['images'],
-            quality: 0.8,
+            quality: 0.85,
             allowsEditing: true,
           });
 
       if (!result.canceled && result.assets && result.assets.length > 0) {
         setLoading(true);
         const asset = result.assets[0];
-        const fileName = asset.fileName || `kartu_medis_${Date.now()}.jpg`;
+
+        // Format nama berkas rapi & bermakna sesuai kategori
+        const cat = selectedDocCategory;
+        const now = new Date();
+        const dateSuffix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
+        const ext = asset.fileName?.split('.').pop() || 'jpg';
+        const cleanFileName = `${cat}_${dateSuffix}.${ext}`;
+
+        const docNotes = customDocNotes.trim() || `Dokumen darurat: ${CATEGORY_MAP[cat]?.label || cat}`;
 
         const saved = await saveDocumentToVault(
           asset.uri,
-          fileName,
-          'BPJS',
-          'Dokumen identitas medis darurat'
+          cleanFileName,
+          cat,
+          docNotes
         );
 
         setLoading(false);
         if (saved) {
           addMedicalDocument(saved);
-          Alert.alert('Berhasil', 'Dokumen medis berhasil disimpan ke Scoped Storage Sandbox.');
+          setCustomDocNotes('');
+          Alert.alert('✅ Dokumen Tersimpan', `Berkas "${CATEGORY_MAP[cat]?.label || cat}" berhasil diamankan di Scoped Storage Sandbox.`);
         }
       }
     } catch (err) {
@@ -244,6 +282,21 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
       console.error('Error pick document:', err);
       Alert.alert('Gagal', 'Tidak dapat mengambil berkas.');
     }
+  };
+
+  const confirmDeleteDocument = (id: string, name: string) => {
+    Alert.alert(
+      'Hapus Dokumen?',
+      `Apakah Anda yakin ingin menghapus berkas "${name}" dari brankas aman Scoped Storage?`,
+      [
+        { text: 'Batal', style: 'cancel' },
+        {
+          text: 'Ya, Hapus',
+          style: 'destructive',
+          onPress: () => handleDeleteDocument(id),
+        },
+      ]
+    );
   };
 
   const handleDeleteDocument = async (id: string) => {
@@ -477,23 +530,85 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                   </Text>
                 </View>
 
-                {/* Action Buttons */}
-                <View style={styles.docActions}>
-                  <TouchableOpacity
-                    style={[styles.docBtn, { backgroundColor: colors.secondary }]}
-                    onPress={() => handlePickDocument(false)}
+                {/* Section: Unggah Dokumen Baru */}
+                <View style={[styles.uploadBox, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
+                  <Text style={[styles.uploadBoxTitle, { color: colors.textPrimary }]}>
+                    📤 Unggah Dokumen Medis Baru
+                  </Text>
+                  <Text style={[styles.uploadBoxSub, { color: colors.textSecondary }]}>
+                    Pilih kategori dokumen untuk penamaan dan pengelompokan otomatis:
+                  </Text>
+
+                  {/* Category Chips Selector */}
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    style={styles.catChipsScroll}
+                    contentContainerStyle={styles.catChipsContent}
                   >
-                    <Text style={styles.docBtnText}>🖼️ Dari Galeri</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.docBtn, { backgroundColor: colors.primary }]}
-                    onPress={() => handlePickDocument(true)}
-                  >
-                    <Text style={styles.docBtnText}>📷 Foto Kamera</Text>
-                  </TouchableOpacity>
+                    {(['BPJS', 'KTP', 'RESEP', 'HASIL_LAB', 'SURAT_RUJUKAN', 'LAINNYA'] as MedicalDocument['category'][]).map((cat) => {
+                      const isSelected = selectedDocCategory === cat;
+                      const info = CATEGORY_MAP[cat];
+                      return (
+                        <TouchableOpacity
+                          key={cat}
+                          style={[
+                            styles.catChip,
+                            { backgroundColor: themeMode === 'dark' ? '#1E293B' : '#F1F5F9', borderColor: colors.border },
+                            isSelected && { backgroundColor: colors.primary, borderColor: colors.primary }
+                          ]}
+                          onPress={() => setSelectedDocCategory(cat)}
+                          activeOpacity={0.7}
+                        >
+                          <Text style={styles.catChipIcon}>{info.icon}</Text>
+                          <Text
+                            style={[
+                              styles.catChipText,
+                              { color: colors.textSecondary },
+                              isSelected && { color: '#FFFFFF', fontWeight: '800' }
+                            ]}
+                          >
+                            {info.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </ScrollView>
+
+                  {/* Catatan Dokumen (Opsional) */}
+                  <TextInput
+                    style={[styles.input, styles.docNotesInput, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
+                    value={customDocNotes}
+                    onChangeText={setCustomDocNotes}
+                    placeholder="Catatan tambahan (mis. Kartu BPJS Kelas 1 / KTP Utama)..."
+                    placeholderTextColor={colors.textDisabled}
+                  />
+
+                  {/* Tombol Ambil: Galeri atau Kamera */}
+                  <View style={styles.docActions}>
+                    <TouchableOpacity
+                      style={[styles.docBtn, { backgroundColor: colors.secondary }]}
+                      onPress={() => handlePickDocument(false)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.docBtnText}>🖼️ Dari Galeri</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.docBtn, { backgroundColor: colors.primary }]}
+                      onPress={() => handlePickDocument(true)}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={styles.docBtnText}>📷 Foto Kamera</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
-                <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Dokumen Medis Tersimpan ({medicalDocuments.length})</Text>
+                {/* Section List Dokumen */}
+                <View style={styles.docListHeader}>
+                  <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
+                    Dokumen Medis Tersimpan ({medicalDocuments.length})
+                  </Text>
+                </View>
 
                 {medicalDocuments.length === 0 ? (
                   <View style={styles.emptyBox}>
@@ -504,29 +619,128 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                     </Text>
                   </View>
                 ) : (
-                  medicalDocuments.map((doc) => (
-                    <View key={doc.id} style={[styles.docCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
-                      <View style={styles.docHeader}>
-                        <Text style={[styles.docName, { color: colors.textPrimary }]}>📄 {doc.fileName}</Text>
-                        <TouchableOpacity onPress={() => handleDeleteDocument(doc.id)}>
-                          <Text style={[styles.deleteContactText, { color: colors.danger }]}>Hapus</Text>
-                        </TouchableOpacity>
+                  medicalDocuments.map((doc) => {
+                    const catInfo = CATEGORY_MAP[doc.category] || CATEGORY_MAP.LAINNYA;
+                    return (
+                      <View
+                        key={doc.id}
+                        style={[styles.docCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+                      >
+                        {/* Header: Category Badge + Truncated Filename & Secure Delete Button */}
+                        <View style={styles.docHeader}>
+                          <View style={styles.docTitleGroup}>
+                            <View style={[styles.categoryBadge, { backgroundColor: themeMode === 'dark' ? '#0F172A' : catInfo.bgColor, borderColor: catInfo.color }]}>
+                              <Text style={styles.categoryBadgeIcon}>{catInfo.icon}</Text>
+                              <Text style={[styles.categoryBadgeText, { color: catInfo.color }]}>
+                                {catInfo.label}
+                              </Text>
+                            </View>
+                            <Text
+                              style={[styles.docName, { color: colors.textPrimary }]}
+                              numberOfLines={1}
+                              ellipsizeMode="middle"
+                            >
+                              {doc.fileName}
+                            </Text>
+                          </View>
+
+                          <TouchableOpacity
+                            style={[
+                              styles.deleteDocBtn,
+                              { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FEE2E2', borderColor: colors.danger }
+                            ]}
+                            onPress={() => confirmDeleteDocument(doc.id, doc.fileName)}
+                            activeOpacity={0.7}
+                            accessibilityLabel="Hapus dokumen"
+                          >
+                            <Text style={[styles.deleteDocBtnText, { color: colors.danger }]}>🗑️ Hapus</Text>
+                          </TouchableOpacity>
+                        </View>
+
+                        {/* Metadata Tag Row */}
+                        <View style={styles.docMetaRow}>
+                          <View style={[styles.docMetaBadge, { backgroundColor: themeMode === 'dark' ? '#1E293B' : '#F1F5F9' }]}>
+                            <Text style={[styles.docMetaText, { color: colors.textSecondary }]}>
+                              📅 {formatUploadedDate(doc.uploadedAt)}
+                            </Text>
+                          </View>
+                          <View style={[styles.docMetaBadge, { backgroundColor: themeMode === 'dark' ? '#1E293B' : '#F1F5F9' }]}>
+                            <Text style={[styles.docMetaText, { color: colors.textSecondary }]}>
+                              📦 {(doc.fileSize / 1024).toFixed(1)} KB
+                            </Text>
+                          </View>
+                          <View style={[styles.docMetaBadge, { backgroundColor: themeMode === 'dark' ? '#143823' : '#E8F5E9' }]}>
+                            <Text style={[styles.docMetaText, { color: colors.success, fontWeight: '700' }]}>
+                              🔒 Scoped Sandbox
+                            </Text>
+                          </View>
+                        </View>
+
+                        {/* Catatan Khusus */}
+                        {doc.notes ? (
+                          <View style={[styles.docNotesBox, { backgroundColor: colors.inputBg }]}>
+                            <Text style={[styles.docNotesText, { color: colors.textPrimary }]}>
+                              💬 {doc.notes}
+                            </Text>
+                          </View>
+                        ) : null}
+
+                        {/* Image Preview with Zoom Overlay */}
+                        {doc.fileUri.startsWith('data:image') || doc.fileUri.startsWith('file:') ? (
+                          <TouchableOpacity
+                            style={[styles.docPreviewWrapper, { borderColor: colors.border }]}
+                            onPress={() => setPreviewDoc(doc)}
+                            activeOpacity={0.9}
+                          >
+                            <Image source={{ uri: doc.fileUri }} style={styles.docPreview} />
+                            <View style={styles.docPreviewOverlay}>
+                              <Text style={styles.docPreviewOverlayText}>🔍 Ketuk untuk Memperbesar Layar Penuh</Text>
+                            </View>
+                          </TouchableOpacity>
+                        ) : null}
                       </View>
-                      <Text style={[styles.docMeta, { color: colors.textSecondary }]}>
-                        Kategori: {doc.category} • Ukuran: {(doc.fileSize / 1024).toFixed(1)} KB
-                      </Text>
-                      {doc.notes && <Text style={[styles.docNotes, { color: colors.textPrimary }]}>Catatan: {doc.notes}</Text>}
-                      {doc.fileUri.startsWith('data:image') || doc.fileUri.startsWith('file:') ? (
-                        <Image source={{ uri: doc.fileUri }} style={styles.docPreview} />
-                      ) : null}
-                    </View>
-                  ))
+                    );
+                  })
                 )}
               </View>
             )}
           </ScrollView>
         </View>
       </View>
+
+      {/* ── FULLSCREEN DOCUMENT IMAGE VIEWER MODAL ── */}
+      <Modal visible={previewDoc !== null} transparent animationType="fade">
+        <View style={styles.fullPreviewOverlay}>
+          <SafeAreaView style={styles.fullPreviewSafeArea}>
+            <View style={styles.fullPreviewHeader}>
+              <View style={styles.fullPreviewTitleCol}>
+                <Text style={styles.fullPreviewTitle} numberOfLines={1}>
+                  {previewDoc?.fileName}
+                </Text>
+                <Text style={styles.fullPreviewSubtitle}>
+                  {previewDoc ? (CATEGORY_MAP[previewDoc.category]?.label || previewDoc.category) : ''} • Scoped Storage
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={styles.fullPreviewCloseBtn}
+                onPress={() => setPreviewDoc(null)}
+                activeOpacity={0.8}
+              >
+                <Text style={styles.fullPreviewCloseText}>✕ Tutup</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={styles.fullPreviewImageContainer}>
+              {previewDoc && (
+                <Image
+                  source={{ uri: previewDoc.fileUri }}
+                  style={styles.fullPreviewImage}
+                  resizeMode="contain"
+                />
+              )}
+            </View>
+          </SafeAreaView>
+        </View>
+      </Modal>
     </Modal>
   );
 };
@@ -767,57 +981,228 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 13,
   },
+  // Upload Box
+  uploadBox: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    marginBottom: 16,
+  },
+  uploadBoxTitle: {
+    fontSize: 14,
+    fontWeight: '800',
+    marginBottom: 4,
+  },
+  uploadBoxSub: {
+    fontSize: 12,
+    marginBottom: 10,
+  },
+  catChipsScroll: {
+    marginBottom: 10,
+  },
+  catChipsContent: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  catChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 20,
+    borderWidth: 1,
+    gap: 6,
+  },
+  catChipIcon: {
+    fontSize: 13,
+  },
+  catChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  docNotesInput: {
+    marginBottom: 12,
+    fontSize: 12,
+    paddingVertical: 8,
+  },
   docActions: {
     flexDirection: 'row',
     gap: 10,
-    marginBottom: 16,
   },
   docBtn: {
     flex: 1,
     paddingVertical: 12,
-    borderRadius: 8,
+    borderRadius: 10,
     alignItems: 'center',
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
   },
   docBtnText: {
-    color: COLORS.surface,
-    fontWeight: '700',
+    color: '#FFFFFF',
+    fontWeight: '800',
     fontSize: 13,
   },
+  docListHeader: {
+    marginBottom: 8,
+  },
   docCard: {
-    backgroundColor: '#FFF',
     borderWidth: 1,
-    borderColor: COLORS.border,
-    borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
+    borderRadius: 16,
+    padding: 14,
+    marginBottom: 14,
+    elevation: 2,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 4,
   },
   docHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  docTitleGroup: {
+    flex: 1,
+  },
+  categoryBadge: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
     alignItems: 'center',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+    borderWidth: 1,
+    gap: 4,
+    marginBottom: 6,
+  },
+  categoryBadgeIcon: {
+    fontSize: 12,
+  },
+  categoryBadgeText: {
+    fontSize: 11,
+    fontWeight: '800',
   },
   docName: {
     fontSize: 14,
     fontWeight: '700',
-    color: COLORS.textPrimary,
   },
-  docMeta: {
+  deleteDocBtn: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+    borderWidth: 1,
+  },
+  deleteDocBtnText: {
     fontSize: 11,
-    color: COLORS.textSecondary,
-    marginTop: 4,
+    fontWeight: '800',
   },
-  docNotes: {
+  docMetaRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginTop: 8,
+    flexWrap: 'wrap',
+  },
+  docMetaBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 6,
+  },
+  docMetaText: {
+    fontSize: 11,
+    fontWeight: '600',
+  },
+  docNotesBox: {
+    padding: 8,
+    borderRadius: 8,
+    marginTop: 8,
+  },
+  docNotesText: {
     fontSize: 12,
-    color: COLORS.textPrimary,
-    marginTop: 4,
-    fontStyle: 'italic',
+    lineHeight: 16,
+  },
+  docPreviewWrapper: {
+    marginTop: 10,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    position: 'relative',
+    backgroundColor: '#000000',
   },
   docPreview: {
     width: '100%',
-    height: 140,
+    height: 180,
+    resizeMode: 'contain',
+  },
+  docPreviewOverlay: {
+    position: 'absolute',
+    bottom: 0,
+    left: 0,
+    right: 0,
+    backgroundColor: 'rgba(0,0,0,0.65)',
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    alignItems: 'center',
+  },
+  docPreviewOverlayText: {
+    color: '#FFFFFF',
+    fontSize: 11,
+    fontWeight: '700',
+  },
+  fullPreviewOverlay: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.95)',
+  },
+  fullPreviewSafeArea: {
+    flex: 1,
+  },
+  fullPreviewHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingHorizontal: 16,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: '#334155',
+  },
+  fullPreviewTitleCol: {
+    flex: 1,
+    marginRight: 12,
+  },
+  fullPreviewTitle: {
+    color: '#FFFFFF',
+    fontSize: 14,
+    fontWeight: '700',
+  },
+  fullPreviewSubtitle: {
+    color: '#94A3B8',
+    fontSize: 11,
+    marginTop: 2,
+  },
+  fullPreviewCloseBtn: {
+    backgroundColor: '#E53935',
+    paddingHorizontal: 14,
+    paddingVertical: 6,
     borderRadius: 8,
-    marginTop: 8,
-    resizeMode: 'cover',
+  },
+  fullPreviewCloseText: {
+    color: '#FFFFFF',
+    fontWeight: '800',
+    fontSize: 12,
+  },
+  fullPreviewImageContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 12,
+  },
+  fullPreviewImage: {
+    width: '100%',
+    height: '100%',
   },
   emptyBox: {
     alignItems: 'center',

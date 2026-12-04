@@ -29,6 +29,10 @@ jest.mock('react-native', () => ({
     vibrate: jest.fn(),
     cancel: jest.fn(),
   },
+  AppState: {
+    currentState: 'active',
+    addEventListener: jest.fn(() => ({ remove: jest.fn() })),
+  },
 }));
 
 // Mock expo-secure-store

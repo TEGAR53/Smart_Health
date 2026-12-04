@@ -18,6 +18,10 @@ import {
   MedicalProfile,
   EmergencyContact,
   MedicalDocument,
+  RealtimeConnectionStatus,
+  OfflineQueuedEvent,
+  FacilityFilterType,
+  AppLifecycleState,
 } from '../types';
 
 export const useAppStore = create<AppState>((set) => ({
@@ -39,6 +43,16 @@ export const useAppStore = create<AppState>((set) => ({
   medicalDocuments: [],
   isSecurityUnlocked: true,
   isStorageLoading: false,
+
+  // ── Initial State M3 (Real-Time Pipeline & Offline Fallback) ─
+  connectionStatus: 'ONLINE',
+  isSimulatedOffline: false,
+  lastSyncedAt: null,
+  realtimeFeedLog: null,
+  offlineQueue: [],
+  searchQuery: '',
+  activeFilter: 'ALL',
+  appLifecycleState: 'active',
 
   // ── Initial State Theme & Emergency Signal ────────────────
   themeMode: 'light',
@@ -123,6 +137,44 @@ export const useAppStore = create<AppState>((set) => ({
   setStorageLoading: (loading: boolean) =>
     set({ isStorageLoading: loading }),
 
+  // ── Actions M3 (Real-Time Pipeline & Offline Fallback) ─────
+  setConnectionStatus: (status: RealtimeConnectionStatus) =>
+    set({ connectionStatus: status }),
+
+  setSimulatedOffline: (offline: boolean) =>
+    set({
+      isSimulatedOffline: offline,
+      connectionStatus: offline ? 'OFFLINE_FALLBACK' : 'RECONNECTING',
+    }),
+
+  setLastSyncedAt: (timestamp: number | null) =>
+    set({ lastSyncedAt: timestamp }),
+
+  setRealtimeFeedLog: (log: string | null) =>
+    set({ realtimeFeedLog: log }),
+
+  setOfflineQueue: (queue: OfflineQueuedEvent[]) =>
+    set({ offlineQueue: queue }),
+
+  enqueueOfflineEvent: (event: OfflineQueuedEvent) =>
+    set((state) => ({
+      offlineQueue: [...state.offlineQueue, event],
+    })),
+
+  removeOfflineEvent: (id: string) =>
+    set((state) => ({
+      offlineQueue: state.offlineQueue.filter((ev) => ev.id !== id),
+    })),
+
+  clearOfflineQueue: () => set({ offlineQueue: [] }),
+
+  setSearchQuery: (query: string) => set({ searchQuery: query }),
+
+  setActiveFilter: (filter: FacilityFilterType) => set({ activeFilter: filter }),
+
+  setAppLifecycleState: (lifecycle: AppLifecycleState) =>
+    set({ appLifecycleState: lifecycle }),
+
   // ── Actions Theme & Emergency Signal ─────────────────────
   toggleThemeMode: () =>
     set((state) => ({
@@ -156,5 +208,16 @@ export const selectEmergencyContacts = (state: AppState) => state.emergencyConta
 export const selectMedicalDocuments = (state: AppState) => state.medicalDocuments;
 export const selectIsSecurityUnlocked = (state: AppState) => state.isSecurityUnlocked;
 export const selectIsStorageLoading = (state: AppState) => state.isStorageLoading;
+
+// Selectors M3
+export const selectConnectionStatus = (state: AppState) => state.connectionStatus;
+export const selectIsSimulatedOffline = (state: AppState) => state.isSimulatedOffline;
+export const selectLastSyncedAt = (state: AppState) => state.lastSyncedAt;
+export const selectRealtimeFeedLog = (state: AppState) => state.realtimeFeedLog;
+export const selectOfflineQueue = (state: AppState) => state.offlineQueue;
+export const selectSearchQuery = (state: AppState) => state.searchQuery;
+export const selectActiveFilter = (state: AppState) => state.activeFilter;
+export const selectAppLifecycleState = (state: AppState) => state.appLifecycleState;
+
 export const selectThemeMode = (state: AppState) => state.themeMode;
 export const selectIsSirenActive = (state: AppState) => state.isSirenActive;

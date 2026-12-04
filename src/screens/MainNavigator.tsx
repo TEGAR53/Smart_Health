@@ -5,7 +5,7 @@
 // Mendukung Dynamic Dark & Light Mode Theme
 // ============================================================
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   View,
   Text,
@@ -19,6 +19,8 @@ import { FirstAidScreen } from './FirstAidScreen';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 import { LIGHT_THEME, DARK_THEME } from '../constants';
 import { useAppStore } from '../store/locationStore';
+import useLocationTracking from '../hooks/useLocationTracking';
+import useRealtimePipeline from '../hooks/useRealtimePipeline';
 
 export type TabKey = 'home' | 'map' | 'vault' | 'firstAid';
 
@@ -28,7 +30,17 @@ export const MainNavigator: React.FC = () => {
 
   const isPanicActive = useAppStore((s) => s.isPanicActive);
   const themeMode = useAppStore((s) => s.themeMode);
+  const setTrackingMode = useAppStore((s) => s.setTrackingMode);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+
+  // Jalankan tracking lokasi & real-time RxJS/WebSocket pipeline di root
+  // agar tetap aktif saat berpindah tab maupun masuk background
+  useLocationTracking();
+  useRealtimePipeline();
+
+  useEffect(() => {
+    setTrackingMode('NORMAL');
+  }, [setTrackingMode]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

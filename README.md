@@ -80,6 +80,14 @@ Precision Selector → UI Re-render (hanya komponen yang subscribe)
 
 ---
 
+### Milestone 3 — Real-Time Data Pipeline & Background Task Processing (Pertemuan 11)
+**Sub-CPMK 9**: Mengelola alur data reaktif tingkat lanjut menggunakan RxJS dan penanganan *event background*.
+- [x] **RxJS Reactive Search & Filter Pipeline**: Implementasi `debounceTime`, `distinctUntilChanged`, `switchMap`, dan `catchError` pada pencarian & filter faskes/ambulans (`src/services/reactiveSearchPipeline.ts`, `src/hooks/useReactiveFacilitySearch.ts`).
+- [x] **Integrasi Pembaruan Data Real-Time**: Stream telemetri berbasis WebSocket & RxJS Observable yang memperbarui posisi ambulans, ETA Haversine, serta ketersediaan bed IGD secara langsung (`src/services/realtimeEmergencyStream.ts`).
+- [x] **Graceful Offline Fallbacks & Background Sync**: Penanganan kondisi koneksi terputus dengan fallback snapshot terenkripsi, antrean outbox SOS otomatis saat offline, dan penyesuaian siklus `AppState` foreground/background (`src/services/offlineFallbackCache.ts`, `src/hooks/useRealtimePipeline.ts`).
+
+---
+
 ## ⚙️ Panduan Instalasi & Menjalankan
 
 ### Prasyarat

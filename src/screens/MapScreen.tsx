@@ -26,24 +26,25 @@ import {
 import MapView, { PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import useLocationTracking from '../hooks/useLocationTracking';
 import {
   useAppStore,
   useLocationStore,
   selectUserLocation,
   selectIsPanicActive,
-  selectNearbyAmbulances,
-  selectNearbyHospitals,
   selectNearestAmbulance,
   selectNearestHospital,
   selectIsTracking,
   selectLocationError,
 } from '../store/locationStore';
+import useReactiveFacilitySearch from '../hooks/useReactiveFacilitySearch';
+import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
 
 import AmbulanceMarker from '../components/map/AmbulanceMarker';
 import HospitalMarker from '../components/map/HospitalMarker';
 import UserLocationMarker from '../components/map/UserLocationMarker';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
+import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanner';
+import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
 
 import { AmbulanceUnit, Hospital } from '../types';
 import { LIGHT_THEME, DARK_THEME, COLORS, MAP_CONFIG, EMERGENCY_NUMBERS } from '../constants';
@@ -64,8 +65,6 @@ const MapScreen: React.FC = () => {
   // ── Precision Selectors — hanya subscribe ke slice yang dibutuhkan ──
   const userLocation = useLocationStore(selectUserLocation);
   const isPanicActive = useLocationStore(selectIsPanicActive);
-  const nearbyAmbulances = useLocationStore(selectNearbyAmbulances);
-  const nearbyHospitals = useLocationStore(selectNearbyHospitals);
   const nearestAmbulance = useLocationStore(selectNearestAmbulance);
   const nearestHospital = useLocationStore(selectNearestHospital);
   const isTracking = useLocationStore(selectIsTracking);
@@ -73,18 +72,11 @@ const MapScreen: React.FC = () => {
   const themeMode = useAppStore((s) => s.themeMode);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
-  const setTrackingMode = useLocationStore((s) => s.setTrackingMode);
+  // ── RxJS Reactive Search & Filter Pipeline (M3) ───────────
+  const { filteredAmbulances, filteredHospitals } = useReactiveFacilitySearch(250);
+
   const activatePanic = useLocationStore((s) => s.activatePanic);
   const deactivatePanic = useLocationStore((s) => s.deactivatePanic);
-
-  // ── Hook tracking lokasi ──────────────────────────────────
-  const { startTracking } = useLocationTracking();
-
-  // Mulai tracking saat komponen mount
-  useEffect(() => {
-    setTrackingMode('NORMAL');
-    // Cleanup dihandle di dalam useLocationTracking
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Animasi kamera peta ke lokasi pengguna ────────────────
   useEffect(() => {
@@ -115,7 +107,7 @@ const MapScreen: React.FC = () => {
   }, [isPanicActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── Handler Panic Button ──────────────────────────────────
-  const handlePanicPress = useCallback(() => {
+  const handlePanicPress = useCallback(async () => {
     if (isPanicActive) {
       // Konfirmasi nonaktifkan panic
       Alert.alert(
@@ -139,16 +131,29 @@ const MapScreen: React.FC = () => {
       // Vibrasi pola SOS (3x pendek, 3x panjang, 3x pendek)
       Vibration.vibrate([0, 200, 100, 200, 100, 200, 300, 500, 300, 500, 300, 500, 300, 200, 100, 200, 100, 200]);
 
+      const dispatchResult = await realtimeStreamManager.dispatchEmergencyEvent(
+        'PANIC_DISPATCH',
+        {
+          location: userLocation,
+          nearestAmbulanceId: nearestAmbulance?.id ?? null,
+          triggeredAt: Date.now(),
+        }
+      );
+
+      const syncStatusNote = dispatchResult.queued
+        ? '\n⚠️ Mode Offline: Sinyal diantrekan ke outbox & dikirim otomatis saat koneksi kembali.'
+        : '\n📡 Sinyal SOS disiarkan via Real-Time Stream.';
+
       Alert.alert(
         '🚨 MODE DARURAT AKTIF',
         `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
-        `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit\n\n` +
+        `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit` +
+        `${syncStatusNote}\n\n` +
         `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
         [
           {
             text: `Hubungi ${EMERGENCY_NUMBERS.AMBULANCE}`,
             onPress: () => {
-              // Pada implementasi nyata: Linking.openURL(`tel:${EMERGENCY_NUMBERS.AMBULANCE}`)
               Alert.alert('Memanggil 119...');
             },
           },
@@ -156,7 +161,7 @@ const MapScreen: React.FC = () => {
         ]
       );
     }
-  }, [isPanicActive, activatePanic, deactivatePanic, nearestAmbulance]);
+  }, [isPanicActive, activatePanic, deactivatePanic, nearestAmbulance, userLocation]);
 
   // ── Handler Marker ────────────────────────────────────────
   const handleAmbulancePress = useCallback((ambulance: AmbulanceUnit) => {
@@ -178,23 +183,23 @@ const MapScreen: React.FC = () => {
     [] // hanya dihitung sekali saat mount
   );
 
-  // ── Render marker ambulans (memoized) ─────────────────────
+  // ── Render marker ambulans (memoized + RxJS filtered) ───────
   const ambulanceMarkers = useMemo(
     () =>
-      nearbyAmbulances.map((amb) => (
+      filteredAmbulances.map((amb) => (
         <AmbulanceMarker
           key={amb.id}
           ambulance={amb}
           onPress={handleAmbulancePress}
         />
       )),
-    [nearbyAmbulances, handleAmbulancePress]
+    [filteredAmbulances, handleAmbulancePress]
   );
 
-  // ── Render marker rumah sakit (memoized) ──────────────────
+  // ── Render marker rumah sakit (memoized + RxJS filtered) ────
   const hospitalMarkers = useMemo(
     () =>
-      nearbyHospitals.map((hosp) => (
+      filteredHospitals.map((hosp) => (
         <HospitalMarker
           key={hosp.id}
           hospital={hosp}
@@ -202,7 +207,7 @@ const MapScreen: React.FC = () => {
           onPress={handleHospitalPress}
         />
       )),
-    [nearbyHospitals, handleHospitalPress]
+    [filteredHospitals, handleHospitalPress]
   );
 
   return (
@@ -250,6 +255,17 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
+      {/* ── Milestone 3: Live Stream Banner & RxJS Search/Filter ── */}
+      <View
+        style={[
+          styles.m3ControlDock,
+          { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
+        ]}
+      >
+        <RealtimeStatusBanner compact />
+        <FacilitySearchPanel showResultsList={false} />
+      </View>
+
       {/* ── Peta Interaktif ── */}
       {Platform.OS === 'web' ? (
         <View style={[styles.webMapContainer, { backgroundColor: colors.background }]}>
@@ -260,10 +276,10 @@ const MapScreen: React.FC = () => {
             </Text>
           </View>
 
-          {/* List Unit Terdekat di Web */}
+          {/* List Unit Terdekat di Web (RxJS Filtered) */}
           <ScrollView style={styles.webList} contentContainerStyle={styles.webListContent}>
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>🚑 Unit Ambulans di Sekitar ({nearbyAmbulances.length})</Text>
-            {nearbyAmbulances.map((amb) => (
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary }]}>🚑 Unit Ambulans di Sekitar ({filteredAmbulances.length})</Text>
+            {filteredAmbulances.map((amb) => (
               <View key={amb.id} style={[styles.webCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
                 <View style={styles.webCardRow}>
                   <Text style={[styles.webCardTitle, { color: colors.textPrimary }]}>🚑 {amb.hospitalName}</Text>
@@ -274,8 +290,8 @@ const MapScreen: React.FC = () => {
               </View>
             ))}
 
-            <Text style={[styles.sectionHeader, { color: colors.textPrimary, marginTop: 16 }]}>🏥 Rumah Sakit & Faskes Terdekat ({nearbyHospitals.length})</Text>
-            {nearbyHospitals.map((hosp) => (
+            <Text style={[styles.sectionHeader, { color: colors.textPrimary, marginTop: 16 }]}>🏥 Rumah Sakit & Faskes Terdekat ({filteredHospitals.length})</Text>
+            {filteredHospitals.map((hosp) => (
               <View
                 key={hosp.id}
                 style={[
@@ -510,6 +526,14 @@ const styles = StyleSheet.create({
     color: COLORS.textPrimary,
     fontSize: 13,
     fontWeight: '500',
+  },
+
+  // Milestone 3 Dock (Status + RxJS Search)
+  m3ControlDock: {
+    paddingHorizontal: 12,
+    paddingTop: 8,
+    paddingBottom: 4,
+    borderBottomWidth: 1,
   },
 
   // Map

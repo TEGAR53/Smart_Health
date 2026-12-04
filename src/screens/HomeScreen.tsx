@@ -20,6 +20,9 @@ import { useAppStore } from '../store/locationStore';
 import { LIGHT_THEME, DARK_THEME, EMERGENCY_NUMBERS } from '../constants';
 import { formatDistance } from '../utils/haversine';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
+import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanner';
+import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
+import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
 
 interface HomeScreenProps {
   onNavigateToMap: () => void;
@@ -65,7 +68,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     }
   };
 
-  const handlePanicPress = () => {
+  const handlePanicPress = async () => {
     if (isPanicActive) {
       Alert.alert(
         'Batalkan Status Darurat?',
@@ -85,11 +88,26 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     } else {
       activatePanic();
       Vibration.vibrate([0, 250, 200, 250, 200, 500, 200, 500]);
+
+      const dispatchResult = await realtimeStreamManager.dispatchEmergencyEvent(
+        'PANIC_DISPATCH',
+        {
+          location: userLocation,
+          nearestAmbulanceId: nearestAmbulance?.id ?? null,
+          triggeredAt: Date.now(),
+        }
+      );
+
+      const syncInfo = dispatchResult.queued
+        ? '⚠️ Koneksi offline: Sinyal SOS masuk antrean & akan otomatis dikirim saat jaringan pulih.'
+        : '📡 Sinyal darurat terkirim secara real-time ke pusat komando.';
+
       Alert.alert(
         '🚨 MODE DARURAT DIAKTIFKAN!',
         `GPS mengunci posisi Anda secara presisi.\n` +
           `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
           `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? 4} menit\n\n` +
+          `${syncInfo}\n\n` +
           `Apakah Anda ingin langsung menelepon 119?`,
         [
           {
@@ -170,6 +188,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           </View>
           <View style={styles.livePulse} />
         </View>
+
+        {/* ── STATUS REAL-TIME PIPELINE & OFFLINE FALLBACK (M3) ── */}
+        <RealtimeStatusBanner />
 
         {/* ── HERO BANNER: ONE-TAP PANIC BUTTON ── */}
         <View style={[
@@ -269,6 +290,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={[styles.seeAllText, { color: colors.secondary }]}>Buka Radar Penuh</Text>
           </TouchableOpacity>
         </View>
+
+        {/* ── PENCARIAN & FILTER REAKTIF RXJS (M3) ── */}
+        <FacilitySearchPanel
+          showResultsList={true}
+          onSelectFacility={onNavigateToMap}
+        />
 
         {/* Card Ambulans Terdekat */}
         {nearestAmbulance ? (

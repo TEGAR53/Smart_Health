@@ -1,0 +1,231 @@
+// ============================================================
+// __tests__/milestone3.test.ts
+// Unit Tests — Milestone 3: Real-Time Data Pipeline & Background Processing
+// Deliverables:
+// 1. RxJS Pipeline (debounceTime, distinctUntilChanged, switchMap)
+// 2. Real-time data updates (WebSocket / Telemetry Stream)
+// 3. Graceful Offline Fallbacks & Background AppState Task Handling
+// ============================================================
+
+import { Subject, Subscription } from 'rxjs';
+import {
+  createFacilitySearchPipeline,
+  filterFacilitiesSync,
+} from '../src/services/reactiveSearchPipeline';
+import {
+  RealtimeEmergencyStreamManager,
+  evolveTelemetrySnapshot,
+} from '../src/services/realtimeEmergencyStream';
+import {
+  loadFacilitiesSnapshot,
+  loadOfflineOutbox,
+  saveFacilitiesSnapshot,
+} from '../src/services/offlineFallbackCache';
+import { getMockAmbulances, getMockHospitals } from '../src/utils/mockData';
+import { MAP_CONFIG } from '../src/constants';
+import { FacilitySearchResult, SearchQueryPayload } from '../src/types';
+
+const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', () => {
+  const userCoord = MAP_CONFIG.DEFAULT_LOCATION;
+  const sampleAmbulances = getMockAmbulances(userCoord);
+  const sampleHospitals = getMockHospitals(userCoord);
+
+  // ── 1. RxJS Search & Filter Pipeline ─────────────────────────
+  describe('Deliverable 1: RxJS Pipeline (debounceTime, distinctUntilChanged, switchMap)', () => {
+    let subscription: Subscription | null = null;
+
+    afterEach(() => {
+      subscription?.unsubscribe();
+      subscription = null;
+    });
+
+    it('menunda ketikan cepat dengan debounceTime & menghindari duplikasi dengan distinctUntilChanged', async () => {
+      const input$ = new Subject<SearchQueryPayload>();
+      const results: FacilitySearchResult[] = [];
+
+      subscription = createFacilitySearchPipeline(input$, {
+        debounceMs: 60,
+        simulatedLatencyMs: 10,
+        getDataSource: () => ({
+          ambulances: sampleAmbulances,
+          hospitals: sampleHospitals,
+          isOffline: false,
+        }),
+      }).subscribe((res) => results.push(res));
+
+      // Ketikan cepat berturut-turut dalam < 60ms (harus di-debounce jadi 1 kali)
+      input$.next({ query: 's', filter: 'ALL' });
+      input$.next({ query: 'si', filter: 'ALL' });
+      input$.next({ query: 'sil', filter: 'ALL' });
+      input$.next({ query: 'siloam', filter: 'ALL' });
+
+      await delay(120);
+      expect(results).toHaveLength(1);
+      expect(results[0].query).toBe('siloam');
+      expect(results[0].hospitals.some((h) => h.name.includes('Siloam'))).toBe(true);
+
+      // Input identik (termasuk spasi/kapital berbeda) harus diabaikan oleh distinctUntilChanged
+      input$.next({ query: '  SILOAM ', filter: 'ALL' });
+      await delay(120);
+      expect(results).toHaveLength(1);
+    });
+
+    it('membatalkan pencarian asinkron lama dengan switchMap saat query baru datang', async () => {
+      const input$ = new Subject<SearchQueryPayload>();
+      const results: FacilitySearchResult[] = [];
+
+      subscription = createFacilitySearchPipeline(input$, {
+        debounceMs: 20,
+        simulatedLatencyMs: 80, // async latency lebih lama dari jeda input berikutnya
+        getDataSource: () => ({
+          ambulances: sampleAmbulances,
+          hospitals: sampleHospitals,
+          isOffline: false,
+        }),
+      }).subscribe((res) => results.push(res));
+
+      // Query 1: melewati debounce (20ms) dan mulai async (80ms)
+      input$.next({ query: 'medistra', filter: 'ALL' });
+      await delay(45); // Query 1 masih berjalan (baru 25ms dari 80ms)
+
+      // Query 2 masuk -> switchMap harus membatalkan Query 1!
+      input$.next({ query: 'soetomo', filter: 'ALL' });
+      await delay(160);
+
+      expect(results).toHaveLength(1);
+      expect(results[0].query).toBe('soetomo');
+    });
+
+    it('menyaring kategori ICU_ONLY, AVAILABLE_AMBULANCE, dan GEOFENCE_ONLY secara akurat', () => {
+      const icuOnly = filterFacilitiesSync('', 'ICU_ONLY', {
+        ambulances: sampleAmbulances,
+        hospitals: sampleHospitals,
+        isOffline: false,
+      });
+      expect(icuOnly.hospitals.every((h) => h.hasICU)).toBe(true);
+      expect(icuOnly.hospitals.length).toBeGreaterThan(0);
+
+      const availableAmb = filterFacilitiesSync('', 'AVAILABLE_AMBULANCE', {
+        ambulances: sampleAmbulances,
+        hospitals: sampleHospitals,
+        isOffline: false,
+      });
+      expect(availableAmb.ambulances.every((a) => a.status === 'AVAILABLE')).toBe(true);
+
+      const geofenceOnly = filterFacilitiesSync('', 'GEOFENCE_ONLY', {
+        ambulances: sampleAmbulances,
+        hospitals: sampleHospitals,
+        isOffline: true,
+      });
+      expect(geofenceOnly.source).toBe('OFFLINE_CACHE');
+      expect(geofenceOnly.hospitals.every((h) => h.isInsideGeofence)).toBe(true);
+    });
+  });
+
+  // ── 2. Real-Time Telemetry Evolution ──────────────────────────
+  describe('Deliverable 2: Integrasi Pembaruan Data Real-Time', () => {
+    it('memperbarui posisi ambulans, jarak Haversine, dan ETA secara real-time', () => {
+      const tick1 = evolveTelemetrySnapshot(sampleAmbulances, sampleHospitals, userCoord, 1);
+      const tick2 = evolveTelemetrySnapshot(tick1.ambulances, tick1.hospitals, userCoord, 2);
+
+      expect(tick1.ambulances).toHaveLength(sampleAmbulances.length);
+      expect(tick2.hospitals).toHaveLength(sampleHospitals.length);
+      expect(tick2.message).toContain('Telemetry #2');
+      // Koordinat berubah seiring tick
+      const prevAmb = sampleAmbulances.find((a) => a.id === 'AMB-001');
+      const movedAmb = tick1.ambulances.find((a) => a.id === 'AMB-001');
+      expect(movedAmb?.location.latitude).not.toBe(prevAmb?.location.latitude);
+    });
+  });
+
+  // ── 3. Graceful Offline Fallbacks & Background Sync ───────────
+  describe('Deliverable 3: Graceful Offline Fallbacks & Background Task Processing', () => {
+    let manager: RealtimeEmergencyStreamManager;
+
+    beforeEach(() => {
+      manager = new RealtimeEmergencyStreamManager();
+    });
+
+    afterEach(() => {
+      manager.stop();
+    });
+
+    it('beralih ke OFFLINE_FALLBACK tanpa error, mengantrekan event SOS, dan sinkron otomatis saat online', async () => {
+      await saveFacilitiesSnapshot(sampleAmbulances, sampleHospitals);
+
+      const statusHistory: string[] = [];
+      let latestChannel = '';
+      let latestQueueLength = 0;
+
+      await manager.start({
+        activeIntervalMs: 60000,
+        backgroundIntervalMs: 60000,
+        getUserLocation: () => userCoord,
+        onTelemetryReceived: (evt) => {
+          latestChannel = evt.channel;
+        },
+        onConnectionChanged: (status) => {
+          statusHistory.push(status);
+        },
+        onQueueUpdated: (queue) => {
+          latestQueueLength = queue.length;
+        },
+      });
+
+      // Simulasikan koneksi terputus
+      await manager.setOfflineSimulation(true);
+      expect(manager.getStatus()).toBe('OFFLINE_FALLBACK');
+      expect(latestChannel).toBe('OFFLINE_CACHE');
+
+      // Snapshot cache offline tetap tersedia
+      const cached = await loadFacilitiesSnapshot();
+      expect(cached?.hospitals.length).toBeGreaterThan(0);
+
+      // Kirim sinyal Panic saat offline -> masuk ke outbox queue
+      const dispatchOffline = await manager.dispatchEmergencyEvent('PANIC_DISPATCH', {
+        latitude: userCoord.latitude,
+        longitude: userCoord.longitude,
+      });
+      expect(dispatchOffline.delivered).toBe(false);
+      expect(dispatchOffline.queued).toBe(true);
+      expect(latestQueueLength).toBe(1);
+
+      const persistedQueue = await loadOfflineOutbox();
+      expect(persistedQueue).toHaveLength(1);
+
+      // Pulihkan koneksi -> status kembali ONLINE & antrean ter-flush otomatis
+      await manager.setOfflineSimulation(false);
+      expect(manager.getStatus()).toBe('ONLINE');
+      expect(latestQueueLength).toBe(0);
+
+      const queueAfterSync = await loadOfflineOutbox();
+      expect(queueAfterSync).toHaveLength(0);
+      expect(statusHistory).toContain('OFFLINE_FALLBACK');
+    });
+
+    it('menangani transisi AppState background -> active dengan penyimpanan snapshot & resync', async () => {
+      let receivedCount = 0;
+
+      await manager.start({
+        activeIntervalMs: 60000,
+        backgroundIntervalMs: 60000,
+        getUserLocation: () => userCoord,
+        onTelemetryReceived: () => {
+          receivedCount += 1;
+        },
+        onConnectionChanged: () => {},
+        onQueueUpdated: () => {},
+      });
+
+      const countBeforeBg = receivedCount;
+      await manager.handleAppStateChange('background');
+      const snapshotAfterBg = await loadFacilitiesSnapshot();
+      expect(snapshotAfterBg).not.toBeNull();
+
+      await manager.handleAppStateChange('active');
+      expect(receivedCount).toBeGreaterThan(countBeforeBg);
+    });
+  });
+});
