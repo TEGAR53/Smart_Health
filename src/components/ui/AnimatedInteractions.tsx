@@ -15,6 +15,17 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+
+function flattenViewStyle(style: StyleProp<ViewStyle>): ViewStyle {
+  if (!style) return {};
+  if (Array.isArray(style)) {
+    return style.reduce<ViewStyle>(
+      (acc, item) => ({ ...acc, ...flattenViewStyle(item as StyleProp<ViewStyle>) }),
+      {}
+    );
+  }
+  return style as ViewStyle;
+}
 import Animated, {
   Easing,
   FadeInDown,
@@ -54,6 +65,51 @@ export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = ({
     transform: [{ scale: scale.value }],
   }));
 
+  const flat = flattenViewStyle(style);
+  const {
+    flex,
+    flexGrow,
+    flexShrink,
+    flexBasis,
+    width,
+    height,
+    minWidth,
+    maxWidth,
+    alignSelf,
+    margin,
+    marginTop,
+    marginBottom,
+    marginLeft,
+    marginRight,
+    marginHorizontal,
+    marginVertical,
+    ...innerVisualStyle
+  } = flat;
+
+  const outerStyle: ViewStyle = {
+    ...(flex !== undefined ? { flex } : {}),
+    ...(flexGrow !== undefined ? { flexGrow } : {}),
+    ...(flexShrink !== undefined ? { flexShrink } : {}),
+    ...(flexBasis !== undefined ? { flexBasis } : {}),
+    ...(width !== undefined ? { width } : {}),
+    ...(height !== undefined ? { height } : {}),
+    ...(minWidth !== undefined ? { minWidth } : {}),
+    ...(maxWidth !== undefined ? { maxWidth } : {}),
+    ...(alignSelf !== undefined ? { alignSelf } : {}),
+    ...(margin !== undefined ? { margin } : {}),
+    ...(marginTop !== undefined ? { marginTop } : {}),
+    ...(marginBottom !== undefined ? { marginBottom } : {}),
+    ...(marginLeft !== undefined ? { marginLeft } : {}),
+    ...(marginRight !== undefined ? { marginRight } : {}),
+    ...(marginHorizontal !== undefined ? { marginHorizontal } : {}),
+    ...(marginVertical !== undefined ? { marginVertical } : {}),
+  };
+
+  const innerFillStyle: ViewStyle = {
+    ...(width !== undefined || flex !== undefined ? { width: '100%' } : {}),
+    ...(height !== undefined ? { height: '100%' } : {}),
+  };
+
   return (
     <Pressable
       onPress={onPress}
@@ -66,9 +122,11 @@ export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = ({
       onPressOut={() => {
         scale.value = withSpring(1, { damping: 14, stiffness: 240 });
       }}
-      style={style}
+      style={outerStyle}
     >
-      <Animated.View style={animatedStyle}>{children}</Animated.View>
+      <Animated.View style={[innerVisualStyle, innerFillStyle, animatedStyle]}>
+        {children}
+      </Animated.View>
     </Pressable>
   );
 };

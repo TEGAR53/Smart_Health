@@ -1215,6 +1215,7 @@ const styles = StyleSheet.create({
   },
   panicButtonIcon: {
     fontSize: 18,
+    textAlign: 'center',
   },
   panicButtonText: {
     color: '#FFFFFF',

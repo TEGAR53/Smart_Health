@@ -628,6 +628,7 @@ const styles = StyleSheet.create({
   bigPanicIcon: {
     fontSize: 34,
     marginBottom: 4,
+    textAlign: 'center',
   },
   bigPanicText: {
     color: '#FFFFFF',
