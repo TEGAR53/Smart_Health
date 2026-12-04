@@ -278,5 +278,33 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(allIndonesianHospitals.some((h) => h.city === 'Makassar')).toBe(true);
       expect(allIndonesianHospitals.some((h) => h.id === 'OSM-99999')).toBe(true);
     });
+
+    it('menjangkarkan ulang ambulans dan RS dari Jakarta ke Malang saat GPS user di Malang masuk', async () => {
+      const streamManager = new RealtimeEmergencyStreamManager();
+      let currentGps: { latitude: number; longitude: number } | null = null;
+      let latestNearestHospitalName = '';
+      let latestNearestAmbHospital = '';
+
+      await streamManager.start({
+        activeIntervalMs: 60000,
+        backgroundIntervalMs: 60000,
+        getUserLocation: () => currentGps,
+        onTelemetryReceived: (evt) => {
+          latestNearestHospitalName = evt.hospitals[0]?.name ?? '';
+          latestNearestAmbHospital = evt.ambulances[0]?.hospitalName ?? '';
+        },
+        onConnectionChanged: () => {},
+        onQueueUpdated: () => {},
+      });
+
+      // GPS Malang (sekitar RS UMM) masuk setelah boot
+      currentGps = { latitude: -7.925, longitude: 112.600 };
+      await streamManager.syncWithUserLocation(currentGps);
+
+      expect(latestNearestHospitalName).toBe('RS Universitas Muhammadiyah Malang');
+      expect(latestNearestAmbHospital).toBe('RS UMM');
+
+      streamManager.stop();
+    });
   });
 });

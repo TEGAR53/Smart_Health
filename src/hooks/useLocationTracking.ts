@@ -105,9 +105,27 @@ const useLocationTracking = () => {
         setIsTracking(true);
         setLocationError(null);
 
-        // Dapatkan lokasi awal seketika sebelum subscription dimulai
+        // Coba ambil lokasi terakhir yang diketahui seketika (<20ms) agar UI tidak fallback ke kota lain
+        const lastKnown = await Location.getLastKnownPositionAsync();
+        if (lastKnown) {
+          const fastLocation: UserLocation = {
+            latitude: lastKnown.coords.latitude,
+            longitude: lastKnown.coords.longitude,
+            accuracy: lastKnown.coords.accuracy,
+            altitude: lastKnown.coords.altitude,
+            altitudeAccuracy: lastKnown.coords.altitudeAccuracy,
+            heading: lastKnown.coords.heading,
+            speed: lastKnown.coords.speed,
+            timestamp: lastKnown.timestamp,
+          };
+          setUserLocation(fastLocation);
+          setNearbyAmbulances(getMockAmbulances(fastLocation));
+          setNearbyHospitals(getMockHospitals(fastLocation));
+        }
+
+        // Dapatkan lokasi presisi terkini
         const initialPosition = await Location.getCurrentPositionAsync({
-          accuracy: Location.Accuracy.High,
+          accuracy: Location.Accuracy.Balanced,
         });
 
         const initialLocation: UserLocation = {

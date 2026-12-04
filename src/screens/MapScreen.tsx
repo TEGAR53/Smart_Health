@@ -35,8 +35,11 @@ import {
 } from '../store/locationStore';
 import useReactiveFacilitySearch from '../hooks/useReactiveFacilitySearch';
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
-import { scanLiveIndonesiaHospitalsAround } from '../services/overpassHospitalRadar';
-import { getMockHospitals } from '../utils/mockData';
+import {
+  getCachedOsmHospitals,
+  scanLiveIndonesiaHospitalsAround,
+} from '../services/overpassHospitalRadar';
+import { getMockAmbulances, getMockHospitals } from '../utils/mockData';
 
 import AmbulanceMarker from '../components/map/AmbulanceMarker';
 import HospitalMarker from '../components/map/HospitalMarker';
@@ -92,6 +95,7 @@ const MapScreen: React.FC = () => {
 
   const activatePanic = useLocationStore((s) => s.activatePanic);
   const deactivatePanic = useLocationStore((s) => s.deactivatePanic);
+  const setNearbyAmbulances = useLocationStore((s) => s.setNearbyAmbulances);
 
   const activeHospital = selectedHospital ?? nearestHospital ?? filteredHospitals[0] ?? null;
 
@@ -109,18 +113,21 @@ const MapScreen: React.FC = () => {
     }
   }, [userLocation?.latitude, userLocation?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Zoom ke lokasi saat Panic aktif
+  // Zoom ke lokasi saat Panic aktif & fokus ke RS terdekat sekitar pengguna
   useEffect(() => {
-    if (isPanicActive && userLocation && mapRef.current) {
+    if (isPanicActive) {
+      setSelectedHospital(null);
       setRadarScope('LOCAL');
-      mapRef.current.animateToRegion(
-        {
-          latitude: userLocation.latitude,
-          longitude: userLocation.longitude,
-          ...MAP_CONFIG.EMERGENCY_DELTA,
-        },
-        300
-      );
+      if (userLocation && mapRef.current) {
+        mapRef.current.animateToRegion(
+          {
+            latitude: userLocation.latitude,
+            longitude: userLocation.longitude,
+            ...MAP_CONFIG.EMERGENCY_DELTA,
+          },
+          300
+        );
+      }
     }
   }, [isPanicActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -223,15 +230,41 @@ const MapScreen: React.FC = () => {
       );
     } else {
       activatePanic();
+      setSelectedHospital(null);
+      setRadarScope('LOCAL');
+
       Vibration.vibrate([
         0, 200, 100, 200, 100, 200, 300, 500, 300, 500, 300, 500, 300, 200, 100, 200, 100, 200,
       ]);
+
+      let localNearestAmb = nearestAmbulance;
+      let localNearestHosp = nearestHospital;
+
+      if (userLocation) {
+        const cachedOsm = getCachedOsmHospitals();
+        const freshAmbs = getMockAmbulances(userLocation, cachedOsm);
+        const freshHosps = getMockHospitals(userLocation, cachedOsm);
+        setNearbyAmbulances(freshAmbs);
+        setNearbyHospitals(freshHosps);
+        localNearestAmb = freshAmbs[0] ?? localNearestAmb;
+        localNearestHosp = freshHosps[0] ?? localNearestHosp;
+
+        mapRef.current?.animateToRegion(
+          {
+            latitude: userLocation.latitude,
+            longitude: userLocation.longitude,
+            ...MAP_CONFIG.EMERGENCY_DELTA,
+          },
+          300
+        );
+      }
 
       const dispatchResult = await realtimeStreamManager.dispatchEmergencyEvent(
         'PANIC_DISPATCH',
         {
           location: userLocation,
-          nearestAmbulanceId: nearestAmbulance?.id ?? null,
+          nearestAmbulanceId: localNearestAmb?.id ?? null,
+          nearestHospitalId: localNearestHosp?.id ?? null,
           triggeredAt: Date.now(),
         }
       );
@@ -242,21 +275,33 @@ const MapScreen: React.FC = () => {
 
       Alert.alert(
         '🚨 MODE DARURAT AKTIF',
-        `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
-          `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? '?'} menit` +
+        `RS terdekat: ${localNearestHosp?.name ?? 'Mencari...'}\n` +
+          `Ambulans terdekat: ${localNearestAmb?.hospitalName ?? 'Mencari...'} (${formatDistance(localNearestAmb?.distanceKm ?? 0)})\n` +
+          `Estimasi tiba: ${localNearestAmb?.estimatedArrivalMinutes ?? '?'} menit` +
           `${syncStatusNote}\n\n` +
           `Hubungi: ${EMERGENCY_NUMBERS.AMBULANCE}`,
         [
           {
-            text: `Hubungi ${EMERGENCY_NUMBERS.AMBULANCE}`,
+            text: `Hubungi ${localNearestHosp?.emergencyPhone || EMERGENCY_NUMBERS.AMBULANCE}`,
             onPress: () =>
-              Linking.openURL(`tel:${EMERGENCY_NUMBERS.AMBULANCE}`).catch(() => {}),
+              Linking.openURL(
+                `tel:${localNearestHosp?.emergencyPhone || EMERGENCY_NUMBERS.AMBULANCE}`
+              ).catch(() => {}),
           },
           { text: 'Tutup', style: 'cancel' },
         ]
       );
     }
-  }, [isPanicActive, activatePanic, deactivatePanic, nearestAmbulance, userLocation]);
+  }, [
+    isPanicActive,
+    activatePanic,
+    deactivatePanic,
+    nearestAmbulance,
+    nearestHospital,
+    setNearbyAmbulances,
+    setNearbyHospitals,
+    userLocation,
+  ]);
 
   const handleAmbulancePress = useCallback((ambulance: AmbulanceUnit) => {
     mapRef.current?.animateToRegion(

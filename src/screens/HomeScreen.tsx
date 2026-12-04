@@ -19,6 +19,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAppStore } from '../store/locationStore';
 import { LIGHT_THEME, DARK_THEME, EMERGENCY_NUMBERS } from '../constants';
 import { formatDistance } from '../utils/haversine';
+import { getMockAmbulances, getMockHospitals } from '../utils/mockData';
+import { getCachedOsmHospitals } from '../services/overpassHospitalRadar';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanner';
 import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
@@ -89,11 +91,25 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       activatePanic();
       Vibration.vibrate([0, 250, 200, 250, 200, 500, 200, 500]);
 
+      // Pastikan data ambulans & RS disinkronkan ke lokasi GPS aktual (bukan cache kota lain)
+      let localNearestAmb = nearestAmbulance;
+      let localNearestHosp = nearestHospital;
+      if (userLocation) {
+        const cachedOsm = getCachedOsmHospitals();
+        const freshAmbs = getMockAmbulances(userLocation, cachedOsm);
+        const freshHosps = getMockHospitals(userLocation, cachedOsm);
+        useAppStore.getState().setNearbyAmbulances(freshAmbs);
+        useAppStore.getState().setNearbyHospitals(freshHosps);
+        localNearestAmb = freshAmbs[0] ?? localNearestAmb;
+        localNearestHosp = freshHosps[0] ?? localNearestHosp;
+      }
+
       const dispatchResult = await realtimeStreamManager.dispatchEmergencyEvent(
         'PANIC_DISPATCH',
         {
           location: userLocation,
-          nearestAmbulanceId: nearestAmbulance?.id ?? null,
+          nearestAmbulanceId: localNearestAmb?.id ?? null,
+          nearestHospitalId: localNearestHosp?.id ?? null,
           triggeredAt: Date.now(),
         }
       );
@@ -105,8 +121,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       Alert.alert(
         '🚨 MODE DARURAT DIAKTIFKAN!',
         `GPS mengunci posisi Anda secara presisi.\n` +
-          `Ambulans terdekat: ${nearestAmbulance?.hospitalName ?? 'Mencari...'}\n` +
-          `Estimasi tiba: ${nearestAmbulance?.estimatedArrivalMinutes ?? 4} menit\n\n` +
+          `RS terdekat: ${localNearestHosp?.name ?? 'Mencari...'}\n` +
+          `Ambulans terdekat: ${localNearestAmb?.hospitalName ?? 'Mencari...'} (${formatDistance(localNearestAmb?.distanceKm ?? 0)})\n` +
+          `Estimasi tiba: ${localNearestAmb?.estimatedArrivalMinutes ?? 4} menit\n\n` +
           `${syncInfo}\n\n` +
           `Apakah Anda ingin langsung menelepon 119?`,
         [

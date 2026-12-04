@@ -13,6 +13,7 @@ import { useCallback, useEffect } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
   useAppStore,
+  selectUserLocation,
   selectConnectionStatus,
   selectIsSimulatedOffline,
   selectOfflineQueue,
@@ -39,6 +40,7 @@ function normalizeAppState(state: AppStateStatus): AppLifecycleState {
  * mengelola koneksi terputus (Graceful Offline Fallbacks).
  */
 export const useRealtimePipeline = () => {
+  const userLocation = useAppStore(selectUserLocation);
   const connectionStatus = useAppStore(selectConnectionStatus);
   const isSimulatedOffline = useAppStore(selectIsSimulatedOffline);
   const offlineQueue = useAppStore(selectOfflineQueue);
@@ -106,6 +108,13 @@ export const useRealtimePipeline = () => {
       realtimeStreamManager.stop();
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Segera sinkronkan stream ke lokasi GPS nyata begitu koordinat user didapat/berubah
+  useEffect(() => {
+    if (userLocation) {
+      void realtimeStreamManager.syncWithUserLocation(userLocation);
+    }
+  }, [userLocation?.latitude, userLocation?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const toggleSimulatedOffline = useCallback(async () => {
     const nextOffline = !useAppStore.getState().isSimulatedOffline;

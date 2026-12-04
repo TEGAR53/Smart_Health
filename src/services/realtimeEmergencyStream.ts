@@ -127,6 +127,8 @@ export class RealtimeEmergencyStreamManager {
   private cachedHospitals: Hospital[] = [];
   private offlineQueue: OfflineQueuedEvent[] = [];
   private tickCounter = 0;
+  private lastAnchoredCoord: Coordinates | null = null;
+  private hasAnchoredRealLocation = false;
 
   /**
    * Memulai stream real-time beserta sinkronisasi cache offline awal.
@@ -139,10 +141,23 @@ export class RealtimeEmergencyStreamManager {
     this.offlineQueue = await loadOfflineOutbox();
     config.onQueueUpdated(this.offlineQueue);
 
+    const realCoord = config.getUserLocation();
     const snapshot = await loadFacilitiesSnapshot();
     if (snapshot) {
-      this.cachedAmbulances = snapshot.ambulances;
-      this.cachedHospitals = snapshot.hospitals;
+      const closestAmbKm =
+        realCoord && snapshot.ambulances.length > 0
+          ? Math.min(
+              ...snapshot.ambulances.map((a) =>
+                calculateHaversineDistance(realCoord, a.location)
+              )
+            )
+          : 0;
+
+      // Hanya pakai snapshot cache jika lokasinya masih di kota yang sama (< 30 km dari GPS nyata)
+      if (!realCoord || closestAmbKm <= 30) {
+        this.cachedAmbulances = snapshot.ambulances;
+        this.cachedHospitals = snapshot.hospitals;
+      }
     }
 
     // 2. Hubungkan WebSocket jika endpoint disediakan
@@ -184,22 +199,83 @@ export class RealtimeEmergencyStreamManager {
   }
 
   /**
+   * Memastikan data ambulans & RS selalu terjangkar ke kota/koordinat GPS nyata pengguna,
+   * bukan tertahan di koordinat default Jakarta saat awal boot.
+   */
+  private shouldReanchorFacilities(userCoord: Coordinates): boolean {
+    if (!this.hasAnchoredRealLocation || !this.lastAnchoredCoord) return true;
+    if (calculateHaversineDistance(this.lastAnchoredCoord, userCoord) > 5) return true;
+    if (this.cachedAmbulances.length === 0) return true;
+
+    const minAmbDist = Math.min(
+      ...this.cachedAmbulances.map((a) => calculateHaversineDistance(userCoord, a.location))
+    );
+    return minAmbDist > 30;
+  }
+
+  /**
+   * Dipanggil segera ketika GPS pengguna berhasil dikunci atau berpindah kota,
+   * agar ambulans & RS sekitar langsung menyesuaikan kota pengguna (mis. Malang -> RS UMM).
+   */
+  public async syncWithUserLocation(userCoord: Coordinates): Promise<void> {
+    if (!this.config) return;
+    if (!this.shouldReanchorFacilities(userCoord)) return;
+
+    this.hasAnchoredRealLocation = true;
+    this.lastAnchoredCoord = userCoord;
+
+    const isOffline =
+      this.offlineOverride$.getValue() ||
+      (typeof navigator !== 'undefined' && navigator.onLine === false);
+
+    const osmHospitals = isOffline
+      ? getCachedOsmHospitals()
+      : await scanLiveIndonesiaHospitalsAround(userCoord, 15000);
+
+    this.cachedHospitals = getMockHospitals(userCoord, osmHospitals);
+    this.cachedAmbulances = getMockAmbulances(userCoord, osmHospitals);
+
+    const now = Date.now();
+    await saveFacilitiesSnapshot(this.cachedAmbulances, this.cachedHospitals);
+    this.config.onLastSyncedUpdated?.(now);
+
+    this.config.onTelemetryReceived({
+      eventId: `GPS-ANCHOR-${now}`,
+      channel: isOffline ? 'OFFLINE_CACHE' : 'SIMULATED_WS',
+      timestamp: now,
+      ambulances: this.cachedAmbulances,
+      hospitals: this.cachedHospitals,
+      message: `Radar terkunci di lokasi GPS Anda (${this.cachedHospitals[0]?.shortName ?? 'Sekitar'})`,
+    });
+  }
+
+  /**
    * Memproses satu siklus pembaruan data (Online Real-Time vs Graceful Offline Fallback)
    */
   private async processStreamTick(tick: number): Promise<RealtimeTelemetryEvent | null> {
     if (!this.config) return null;
 
-    const userCoord = this.config.getUserLocation() ?? MAP_CONFIG.DEFAULT_LOCATION;
+    const realUserCoord = this.config.getUserLocation();
+    const userCoord = realUserCoord ?? MAP_CONFIG.DEFAULT_LOCATION;
     const isBrowserOffline =
       typeof navigator !== 'undefined' && navigator.onLine === false;
     const isOffline = this.offlineOverride$.getValue() || isBrowserOffline;
+
+    // Jika GPS nyata baru masuk atau masih jauh dari snapshot lama, jangkarkan ulang ke kota user
+    if (realUserCoord && this.shouldReanchorFacilities(realUserCoord)) {
+      this.hasAnchoredRealLocation = true;
+      this.lastAnchoredCoord = realUserCoord;
+      const osm = isOffline ? getCachedOsmHospitals() : [];
+      this.cachedHospitals = getMockHospitals(realUserCoord, osm);
+      this.cachedAmbulances = getMockAmbulances(realUserCoord, osm);
+    }
 
     if (isOffline) {
       this.updateStatus('OFFLINE_FALLBACK');
       // Pastikan jarak Haversine tetap dihitung lokal secara akurat meski offline
       if (this.cachedAmbulances.length === 0 || this.cachedHospitals.length === 0) {
         const snapshot = await loadFacilitiesSnapshot();
-        if (snapshot) {
+        if (snapshot && (!realUserCoord || snapshot.ambulances.some((a) => calculateHaversineDistance(realUserCoord, a.location) <= 30))) {
           this.cachedAmbulances = snapshot.ambulances;
           this.cachedHospitals = snapshot.hospitals;
         } else {
@@ -220,13 +296,11 @@ export class RealtimeEmergencyStreamManager {
     this.updateStatus('ONLINE');
 
     // Pindai rumah sakit sekitar via Overpass API secara non-blocking pada tick awal / berkala
-    if (tick === 0 || tick % 12 === 0) {
-      const osmHospitals = await scanLiveIndonesiaHospitalsAround(userCoord, 15000);
+    if (realUserCoord && (tick === 0 || tick % 12 === 0)) {
+      const osmHospitals = await scanLiveIndonesiaHospitalsAround(realUserCoord, 15000);
       if (osmHospitals.length > 0) {
-        this.cachedHospitals = getMockHospitals(userCoord, osmHospitals);
-        if (this.cachedAmbulances.length === 0) {
-          this.cachedAmbulances = getMockAmbulances(userCoord, osmHospitals);
-        }
+        this.cachedHospitals = getMockHospitals(realUserCoord, osmHospitals);
+        this.cachedAmbulances = getMockAmbulances(realUserCoord, osmHospitals);
       }
     }
 
@@ -242,7 +316,10 @@ export class RealtimeEmergencyStreamManager {
     this.cachedHospitals = evolved.hospitals;
 
     const now = Date.now();
-    await saveFacilitiesSnapshot(evolved.ambulances, evolved.hospitals);
+    // Hanya simpan snapshot ke cache persisten bila sudah terjangkar ke GPS nyata
+    if (realUserCoord) {
+      await saveFacilitiesSnapshot(evolved.ambulances, evolved.hospitals);
+    }
     this.config.onLastSyncedUpdated?.(now);
 
     return {
