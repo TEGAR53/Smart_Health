@@ -5,16 +5,21 @@
 // Menangani:
 // - Pembacaan tabel public.hospitals & public.ambulances dari Supabase
 // - Subscription Supabase Realtime (postgres_changes)
-// - Pengiriman sinyal SOS Panic ke tabel public.sos_dispatches
-// - Graceful fallback bila offline atau schema SQL belum dijalankan
+// - Pengiriman sinyal SOS Panic (disertai ringkasan medis aman TANPA NIK)
+// - Login/Register Opsional (Supabase Auth) & Cloud Backup/Restore (RLS)
 // ============================================================
 
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
   AmbulanceStatus,
   AmbulanceUnit,
+  BloodType,
+  CloudAuthUser,
   Coordinates,
+  EmergencyContact,
+  EmergencyMedicalSummary,
   Hospital,
+  MedicalProfile,
   OfflineQueuedEvent,
 } from '../types';
 import { GEOFENCE_CONFIG } from '../constants';
@@ -23,6 +28,7 @@ import {
   estimateArrivalTime,
   isInsideGeofence,
 } from '../utils/haversine';
+import { secureDeleteItem, secureGetItem, secureSetItem } from './secureStorage';
 
 interface SupabaseHospitalRow {
   id: string;
@@ -51,9 +57,42 @@ interface SupabaseAmbulanceRow {
   phone_number?: string | null;
 }
 
+interface SupabaseMedicalProfileRow {
+  user_id: string;
+  nik?: string | null;
+  full_name: string;
+  birth_date?: string | null;
+  blood_type: BloodType;
+  allergies?: string[] | null;
+  chronic_diseases?: string[] | null;
+  current_medications?: string[] | null;
+  emergency_notes?: string | null;
+  bpjs_number?: string | null;
+  updated_at?: string | null;
+}
+
+interface SupabaseContactRow {
+  id: string;
+  user_id: string;
+  name: string;
+  relation: string;
+  phone_number: string;
+  is_primary: boolean;
+}
+
 let supabaseInstance: SupabaseClient | null = null;
 let supabaseUrlCache = '';
 let supabaseKeyCache = '';
+
+const supabaseAuthStorage = {
+  getItem: (key: string) => secureGetItem(key),
+  setItem: async (key: string, value: string) => {
+    await secureSetItem(key, value);
+  },
+  removeItem: async (key: string) => {
+    await secureDeleteItem(key);
+  },
+};
 
 function getSupabaseConfig(): { url: string; key: string } {
   const url =
@@ -82,8 +121,9 @@ export function getSupabaseClient(): SupabaseClient | null {
     supabaseKeyCache = key;
     supabaseInstance = createClient(url, key, {
       auth: {
-        persistSession: false,
-        autoRefreshToken: false,
+        storage: supabaseAuthStorage,
+        persistSession: true,
+        autoRefreshToken: true,
         detectSessionInUrl: false,
       },
     });
@@ -93,8 +133,26 @@ export function getSupabaseClient(): SupabaseClient | null {
 }
 
 /**
+ * Membangun ringkasan medis darurat untuk SOS Dispatch
+ * (Mengirimkan golongan darah, alergi, dan riwayat penyakit SAJA — TANPA NIK demi privasi warga).
+ */
+export function buildSafeSosMedicalSummary(
+  profile: MedicalProfile | null
+): EmergencyMedicalSummary | null {
+  if (!profile) return null;
+
+  const firstName = profile.fullName.trim().split(/\s+/)[0] || undefined;
+  return {
+    firstName,
+    bloodType: profile.bloodType,
+    allergies: profile.allergies,
+    chronicDiseases: profile.chronicDiseases,
+    emergencyNotes: profile.emergencyNotes || undefined,
+  };
+}
+
+/**
  * Mengambil seluruh data rumah sakit Indonesia dari Supabase PostgreSQL
- * dan menghitung jarak Haversine + status geofence terhadap posisi pengguna.
  */
 export async function fetchHospitalsFromSupabase(
   userLocation: Coordinates
@@ -194,7 +252,7 @@ export async function fetchAmbulancesFromSupabase(
 }
 
 /**
- * Mengirim sinyal SOS darurat (atau flush event offline queue) ke tabel sos_dispatches Supabase
+ * Mengirim sinyal SOS darurat (termasuk ringkasan medis aman tanpa NIK) ke Supabase
  */
 export async function submitSosDispatchToSupabase(
   eventId: string,
@@ -255,4 +313,259 @@ export function subscribeSupabaseRealtime(
   return () => {
     void client.removeChannel(channel);
   };
+}
+
+// ------------------------------------------------------------
+// SUPABASE AUTH & RLS CLOUD BACKUP (OPSIONAL UNTUK WARGA)
+// ------------------------------------------------------------
+
+export async function signUpWithSupabase(
+  email: string,
+  password: string
+): Promise<{
+  user: CloudAuthUser | null;
+  needsEmailConfirmation: boolean;
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return {
+      user: null,
+      needsEmailConfirmation: false,
+      error: 'Konfigurasi Supabase belum tersedia.',
+    };
+  }
+
+  try {
+    const { data, error } = await client.auth.signUp({
+      email: email.trim(),
+      password,
+    });
+
+    if (error) {
+      return { user: null, needsEmailConfirmation: false, error: error.message };
+    }
+
+    const user = data.user
+      ? { id: data.user.id, email: data.user.email ?? email.trim() }
+      : null;
+    const needsEmailConfirmation = Boolean(data.user && !data.session);
+
+    return {
+      user: data.session ? user : null,
+      needsEmailConfirmation,
+    };
+  } catch (err) {
+    return {
+      user: null,
+      needsEmailConfirmation: false,
+      error: String(err),
+    };
+  }
+}
+
+export async function signInWithSupabase(
+  email: string,
+  password: string
+): Promise<{ user: CloudAuthUser | null; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { user: null, error: 'Konfigurasi Supabase belum tersedia.' };
+  }
+
+  try {
+    const { data, error } = await client.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+
+    if (error) {
+      return { user: null, error: error.message };
+    }
+
+    if (!data.user) {
+      return { user: null, error: 'Akun tidak ditemukan.' };
+    }
+
+    return {
+      user: {
+        id: data.user.id,
+        email: data.user.email ?? email.trim(),
+      },
+    };
+  } catch (err) {
+    return { user: null, error: String(err) };
+  }
+}
+
+export async function signOutFromSupabase(): Promise<void> {
+  const client = getSupabaseClient();
+  if (!client) return;
+  try {
+    await client.auth.signOut();
+  } catch {
+    // Abaikan error saat sign out offline
+  }
+}
+
+export async function getCurrentSupabaseUser(): Promise<CloudAuthUser | null> {
+  const client = getSupabaseClient();
+  if (!client) return null;
+
+  try {
+    const { data } = await client.auth.getUser();
+    if (!data?.user) return null;
+    return {
+      id: data.user.id,
+      email: data.user.email ?? 'Pengguna Terdaftar',
+    };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Backup Rekam Medis & Kontak Darurat ke tabel terlindung RLS Supabase
+ */
+export async function backupMedicalDataToSupabase(
+  userId: string,
+  profile: MedicalProfile | null,
+  contacts: EmergencyContact[]
+): Promise<{ success: boolean; error?: string }> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { success: false, error: 'Supabase belum terkonfigurasi.' };
+  }
+
+  try {
+    if (profile) {
+      const { error: profileError } = await client
+        .from('medical_profiles')
+        .upsert(
+          {
+            user_id: userId,
+            nik: profile.nik,
+            full_name: profile.fullName,
+            birth_date: profile.birthDate,
+            blood_type: profile.bloodType,
+            allergies: profile.allergies,
+            chronic_diseases: profile.chronicDiseases,
+            current_medications: profile.currentMedications,
+            emergency_notes: profile.emergencyNotes,
+            bpjs_number: profile.bpjsNumber ?? '',
+            updated_at: new Date().toISOString(),
+          },
+          { onConflict: 'user_id' }
+        );
+
+      if (profileError) {
+        return { success: false, error: profileError.message };
+      }
+    }
+
+    // Sinkronkan kontak darurat user
+    const { error: deleteErr } = await client
+      .from('emergency_contacts')
+      .delete()
+      .eq('user_id', userId);
+
+    if (deleteErr) {
+      return { success: false, error: deleteErr.message };
+    }
+
+    if (contacts.length > 0) {
+      const rows = contacts.map((c) => ({
+        id: c.id,
+        user_id: userId,
+        name: c.name,
+        relation: c.relation,
+        phone_number: c.phoneNumber,
+        is_primary: c.isPrimary,
+      }));
+
+      const { error: insertErr } = await client
+        .from('emergency_contacts')
+        .insert(rows);
+
+      if (insertErr) {
+        return { success: false, error: insertErr.message };
+      }
+    }
+
+    return { success: true };
+  } catch (err) {
+    return { success: false, error: String(err) };
+  }
+}
+
+/**
+ * Memulihkan (Restore) Rekam Medis & Kontak Darurat dari Supabase ke perangkat
+ */
+export async function restoreMedicalDataFromSupabase(
+  userId: string
+): Promise<{
+  profile: MedicalProfile | null;
+  contacts: EmergencyContact[];
+  error?: string;
+}> {
+  const client = getSupabaseClient();
+  if (!client) {
+    return { profile: null, contacts: [], error: 'Supabase belum terkonfigurasi.' };
+  }
+
+  try {
+    const [profileRes, contactsRes] = await Promise.all([
+      client
+        .from('medical_profiles')
+        .select(
+          'user_id, nik, full_name, birth_date, blood_type, allergies, chronic_diseases, current_medications, emergency_notes, bpjs_number, updated_at'
+        )
+        .eq('user_id', userId)
+        .maybeSingle(),
+      client
+        .from('emergency_contacts')
+        .select('id, user_id, name, relation, phone_number, is_primary')
+        .eq('user_id', userId),
+    ]);
+
+    if (profileRes.error) {
+      return { profile: null, contacts: [], error: profileRes.error.message };
+    }
+    if (contactsRes.error) {
+      return { profile: null, contacts: [], error: contactsRes.error.message };
+    }
+
+    const pRow = profileRes.data as SupabaseMedicalProfileRow | null;
+    const profile: MedicalProfile | null = pRow
+      ? {
+          nik: pRow.nik ?? '',
+          fullName: pRow.full_name,
+          birthDate: pRow.birth_date ?? '1995-05-12',
+          bloodType: pRow.blood_type,
+          allergies: Array.isArray(pRow.allergies) ? pRow.allergies : [],
+          chronicDiseases: Array.isArray(pRow.chronic_diseases)
+            ? pRow.chronic_diseases
+            : [],
+          currentMedications: Array.isArray(pRow.current_medications)
+            ? pRow.current_medications
+            : [],
+          emergencyNotes: pRow.emergency_notes ?? '',
+          bpjsNumber: pRow.bpjs_number ?? undefined,
+          updatedAt: pRow.updated_at ? Date.parse(pRow.updated_at) : Date.now(),
+        }
+      : null;
+
+    const cRows = (contactsRes.data ?? []) as SupabaseContactRow[];
+    const contacts: EmergencyContact[] = cRows.map((row) => ({
+      id: row.id,
+      name: row.name,
+      relation: row.relation,
+      phoneNumber: row.phone_number,
+      isPrimary: Boolean(row.is_primary),
+    }));
+
+    return { profile, contacts };
+  } catch (err) {
+    return { profile: null, contacts: [], error: String(err) };
+  }
 }

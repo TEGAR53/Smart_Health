@@ -21,6 +21,12 @@ import { LIGHT_THEME, DARK_THEME } from '../constants';
 import { useAppStore } from '../store/locationStore';
 import useLocationTracking from '../hooks/useLocationTracking';
 import useRealtimePipeline from '../hooks/useRealtimePipeline';
+import {
+  loadSecureEmergencyContacts,
+  loadSecureMedicalProfile,
+} from '../services/secureStorage';
+import { loadDocumentsFromVault } from '../services/fileVault';
+import { getCurrentSupabaseUser } from '../services/supabaseClient';
 
 export type TabKey = 'home' | 'map' | 'vault' | 'firstAid';
 
@@ -31,6 +37,10 @@ export const MainNavigator: React.FC = () => {
   const isPanicActive = useAppStore((s) => s.isPanicActive);
   const themeMode = useAppStore((s) => s.themeMode);
   const setTrackingMode = useAppStore((s) => s.setTrackingMode);
+  const setMedicalProfile = useAppStore((s) => s.setMedicalProfile);
+  const setEmergencyContacts = useAppStore((s) => s.setEmergencyContacts);
+  const setMedicalDocuments = useAppStore((s) => s.setMedicalDocuments);
+  const setCloudUser = useAppStore((s) => s.setCloudUser);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   // Jalankan tracking lokasi & real-time RxJS/WebSocket pipeline di root
@@ -40,7 +50,29 @@ export const MainNavigator: React.FC = () => {
 
   useEffect(() => {
     setTrackingMode('NORMAL');
-  }, [setTrackingMode]);
+
+    // Preload data medis lokal & sesi akun cloud opsional saat boot
+    const hydrateOfflineAndAuth = async () => {
+      const [profile, contacts, docs, cloudUser] = await Promise.all([
+        loadSecureMedicalProfile(),
+        loadSecureEmergencyContacts(),
+        loadDocumentsFromVault(),
+        getCurrentSupabaseUser(),
+      ]);
+      if (profile) setMedicalProfile(profile);
+      if (contacts.length > 0) setEmergencyContacts(contacts);
+      if (docs.length > 0) setMedicalDocuments(docs);
+      if (cloudUser) setCloudUser(cloudUser);
+    };
+
+    void hydrateOfflineAndAuth();
+  }, [
+    setCloudUser,
+    setEmergencyContacts,
+    setMedicalDocuments,
+    setMedicalProfile,
+    setTrackingMode,
+  ]);
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

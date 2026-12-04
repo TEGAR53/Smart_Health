@@ -110,13 +110,31 @@ const mockSupabaseChannel = {
   on: jest.fn().mockReturnThis(),
   subscribe: jest.fn().mockReturnThis(),
 };
+const mockSupabaseProfiles = new Map();
+const mockSupabaseContacts = new Map();
+let mockSupabaseCurrentUser = null;
 
 jest.mock('@supabase/supabase-js', () => ({
   createClient: jest.fn(() => ({
-    from: jest.fn((table) => ({
-      select: jest.fn(async () => {
-        if (table === 'hospitals') {
-          return {
+    auth: {
+      signUp: jest.fn(async ({ email }) => {
+        mockSupabaseCurrentUser = { id: 'user-test-1', email };
+        return { data: { user: mockSupabaseCurrentUser, session: { access_token: 'tok' } }, error: null };
+      }),
+      signInWithPassword: jest.fn(async ({ email }) => {
+        mockSupabaseCurrentUser = { id: 'user-test-1', email };
+        return { data: { user: mockSupabaseCurrentUser, session: { access_token: 'tok' } }, error: null };
+      }),
+      signOut: jest.fn(async () => {
+        mockSupabaseCurrentUser = null;
+        return { error: null };
+      }),
+      getUser: jest.fn(async () => ({ data: { user: mockSupabaseCurrentUser }, error: null })),
+    },
+    from: jest.fn((table) => {
+      if (table === 'hospitals') {
+        return {
+          select: jest.fn(async () => ({
             data: [
               {
                 id: 'ID-MLG-UMM',
@@ -135,12 +153,55 @@ jest.mock('@supabase/supabase-js', () => ({
               },
             ],
             error: null,
-          };
-        }
-        return { data: [], error: null };
-      }),
-      insert: jest.fn(async () => ({ error: null })),
-    })),
+          })),
+        };
+      }
+
+      if (table === 'medical_profiles') {
+        return {
+          upsert: jest.fn(async (row) => {
+            mockSupabaseProfiles.set(row.user_id, row);
+            return { error: null };
+          }),
+          select: jest.fn(() => ({
+            eq: jest.fn((_col, val) => ({
+              maybeSingle: jest.fn(async () => ({
+                data: mockSupabaseProfiles.get(val) ?? null,
+                error: null,
+              })),
+            })),
+          })),
+        };
+      }
+
+      if (table === 'emergency_contacts') {
+        return {
+          delete: jest.fn(() => ({
+            eq: jest.fn(async (_col, val) => {
+              mockSupabaseContacts.set(val, []);
+              return { error: null };
+            }),
+          })),
+          insert: jest.fn(async (rows) => {
+            if (Array.isArray(rows) && rows.length > 0) {
+              mockSupabaseContacts.set(rows[0].user_id, rows);
+            }
+            return { error: null };
+          }),
+          select: jest.fn(() => ({
+            eq: jest.fn(async (_col, val) => ({
+              data: mockSupabaseContacts.get(val) ?? [],
+              error: null,
+            })),
+          })),
+        };
+      }
+
+      return {
+        select: jest.fn(async () => ({ data: [], error: null })),
+        insert: jest.fn(async () => ({ error: null })),
+      };
+    }),
     channel: jest.fn(() => mockSupabaseChannel),
     removeChannel: jest.fn(async () => {}),
   })),

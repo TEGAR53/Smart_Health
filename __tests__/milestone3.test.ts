@@ -22,7 +22,11 @@ import {
   saveFacilitiesSnapshot,
 } from '../src/services/offlineFallbackCache';
 import {
+  backupMedicalDataToSupabase,
+  buildSafeSosMedicalSummary,
   fetchHospitalsFromSupabase,
+  restoreMedicalDataFromSupabase,
+  signInWithSupabase,
   submitSosDispatchToSupabase,
 } from '../src/services/supabaseClient';
 import { getMockAmbulances, getMockHospitals } from '../src/utils/mockData';
@@ -328,6 +332,58 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
         nearestHospitalId: 'ID-MLG-UMM',
       });
       expect(delivered).toBe(true);
+    });
+
+    it('menyaring NIK dari ringkasan medis SOS dan mendukung Login + Backup/Restore RLS Supabase', async () => {
+      process.env.EXPO_PUBLIC_SUPABASE_URL = 'https://example.supabase.co';
+      process.env.EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_test';
+
+      const fullProfile = {
+        nik: '3573012345670001',
+        fullName: 'Gacor Pratama',
+        birthDate: '2001-04-15',
+        bloodType: 'O+' as const,
+        allergies: ['Penisilin'],
+        chronicDiseases: ['Asma Ringan'],
+        currentMedications: [],
+        emergencyNotes: 'Bawa inhaler',
+        bpjsNumber: '0001234567890',
+        updatedAt: Date.now(),
+      };
+
+      const safeSummary = buildSafeSosMedicalSummary(fullProfile);
+      expect(safeSummary?.firstName).toBe('Gacor');
+      expect(safeSummary?.bloodType).toBe('O+');
+      expect(safeSummary?.allergies).toContain('Penisilin');
+      // Pastikan NIK dan BPJS tidak bocor ke tabel publik SOS
+      expect((safeSummary as Record<string, unknown>)?.nik).toBeUndefined();
+      expect((safeSummary as Record<string, unknown>)?.bpjsNumber).toBeUndefined();
+
+      const authRes = await signInWithSupabase('gacor@umm.ac.id', 'rahasia123');
+      expect(authRes.user?.id).toBe('user-test-1');
+
+      const contacts = [
+        {
+          id: 'c-umm-1',
+          name: 'dr. Ahmad',
+          relation: 'Dokter',
+          phoneNumber: '08123456789',
+          isPrimary: true,
+        },
+      ];
+
+      const backupRes = await backupMedicalDataToSupabase(
+        authRes.user!.id,
+        fullProfile,
+        contacts
+      );
+      expect(backupRes.success).toBe(true);
+
+      const restored = await restoreMedicalDataFromSupabase(authRes.user!.id);
+      expect(restored.profile?.fullName).toBe('Gacor Pratama');
+      expect(restored.profile?.nik).toBe('3573012345670001');
+      expect(restored.contacts).toHaveLength(1);
+      expect(restored.contacts[0].name).toBe('dr. Ahmad');
     });
   });
 });

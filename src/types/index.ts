@@ -209,6 +209,26 @@ export interface OfflineQueuedEvent {
 }
 
 /**
+ * Akun Cloud Opsional untuk Backup Rekam Medis (Supabase Auth)
+ */
+export interface CloudAuthUser {
+  id: string;
+  email: string;
+}
+
+/**
+ * Ringkasan medis penyelamat nyawa untuk dikirim bersama sinyal SOS
+ * (Tidak menyertakan NIK / nomor identitas sensitif demi privasi)
+ */
+export interface EmergencyMedicalSummary {
+  firstName?: string;
+  bloodType?: BloodType;
+  allergies?: string[];
+  chronicDiseases?: string[];
+  emergencyNotes?: string;
+}
+
+/**
  * Event pembaruan telemetri real-time (ambulans bergerak & ketersediaan bed RS)
  */
 export interface RealtimeTelemetryEvent {
@@ -257,6 +277,10 @@ export interface AppState {
   themeMode: 'light' | 'dark';
   isSirenActive: boolean;
 
+  // --- Modul Cloud Backup Opsional (Supabase Auth) ---
+  cloudUser: CloudAuthUser | null;
+  lastCloudBackupAt: number | null;
+
   // --- Actions M1 ---
   setUserLocation: (location: UserLocation) => void;
   setTrackingMode: (mode: TrackingMode) => void;
@@ -295,6 +319,10 @@ export interface AppState {
   toggleThemeMode: () => void;
   setThemeMode: (mode: 'light' | 'dark') => void;
   toggleSiren: () => void;
+
+  // --- Actions Cloud Backup Opsional ---
+  setCloudUser: (user: CloudAuthUser | null) => void;
+  setLastCloudBackupAt: (timestamp: number | null) => void;
 }
 
 // Backward compatibility type alias

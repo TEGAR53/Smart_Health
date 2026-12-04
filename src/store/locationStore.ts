@@ -22,6 +22,7 @@ import {
   OfflineQueuedEvent,
   FacilityFilterType,
   AppLifecycleState,
+  CloudAuthUser,
 } from '../types';
 
 export const useAppStore = create<AppState>((set) => ({
@@ -57,6 +58,10 @@ export const useAppStore = create<AppState>((set) => ({
   // ── Initial State Theme & Emergency Signal ────────────────
   themeMode: 'light',
   isSirenActive: false,
+
+  // ── Initial State Cloud Backup Opsional ───────────────────
+  cloudUser: null,
+  lastCloudBackupAt: null,
 
   // ── Actions M1 ─────────────────────────────────────────────
   setUserLocation: (location: UserLocation) =>
@@ -186,6 +191,12 @@ export const useAppStore = create<AppState>((set) => ({
 
   toggleSiren: () =>
     set((state) => ({ isSirenActive: !state.isSirenActive })),
+
+  // ── Actions Cloud Backup Opsional ─────────────────────────
+  setCloudUser: (user: CloudAuthUser | null) => set({ cloudUser: user }),
+
+  setLastCloudBackupAt: (timestamp: number | null) =>
+    set({ lastCloudBackupAt: timestamp }),
 }));
 
 // Backward compatibility alias
@@ -221,3 +232,5 @@ export const selectAppLifecycleState = (state: AppState) => state.appLifecycleSt
 
 export const selectThemeMode = (state: AppState) => state.themeMode;
 export const selectIsSirenActive = (state: AppState) => state.isSirenActive;
+export const selectCloudUser = (state: AppState) => state.cloudUser;
+export const selectLastCloudBackupAt = (state: AppState) => state.lastCloudBackupAt;

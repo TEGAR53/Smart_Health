@@ -168,3 +168,51 @@ ON CONFLICT (id) DO UPDATE SET
   latitude = EXCLUDED.latitude,
   longitude = EXCLUDED.longitude,
   updated_at = NOW();
+
+-- ============================================================
+-- 8. TABEL BACKUP REKAM MEDIS & KONTAK DARURAT (DILINDUNGI RLS KETAT)
+-- Hanya pemilik akun (auth.uid() = user_id) yang boleh membaca/mengubah!
+-- ============================================================
+
+CREATE TABLE IF NOT EXISTS public.medical_profiles (
+  user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  nik TEXT DEFAULT '',
+  full_name TEXT NOT NULL,
+  birth_date TEXT DEFAULT '',
+  blood_type TEXT NOT NULL DEFAULT 'O+',
+  allergies TEXT[] NOT NULL DEFAULT '{}',
+  chronic_diseases TEXT[] NOT NULL DEFAULT '{}',
+  current_medications TEXT[] NOT NULL DEFAULT '{}',
+  emergency_notes TEXT DEFAULT '',
+  bpjs_number TEXT DEFAULT '',
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS public.emergency_contacts (
+  id TEXT NOT NULL,
+  user_id UUID NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  relation TEXT NOT NULL,
+  phone_number TEXT NOT NULL,
+  is_primary BOOLEAN NOT NULL DEFAULT FALSE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  PRIMARY KEY (user_id, id)
+);
+
+ALTER TABLE public.medical_profiles ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.emergency_contacts ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Users manage own medical profile" ON public.medical_profiles;
+CREATE POLICY "Users manage own medical profile"
+  ON public.medical_profiles FOR ALL
+  TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users manage own emergency contacts" ON public.emergency_contacts;
+CREATE POLICY "Users manage own emergency contacts"
+  ON public.emergency_contacts FOR ALL
+  TO authenticated
+  USING (auth.uid() = user_id)
+  WITH CHECK (auth.uid() = user_id);
+

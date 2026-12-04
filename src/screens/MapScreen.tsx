@@ -24,6 +24,7 @@ import MapView, { Circle, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import {
+  selectMedicalProfile,
   useAppStore,
   useLocationStore,
   selectUserLocation,
@@ -35,6 +36,7 @@ import {
 } from '../store/locationStore';
 import useReactiveFacilitySearch from '../hooks/useReactiveFacilitySearch';
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
+import { buildSafeSosMedicalSummary } from '../services/supabaseClient';
 import {
   getCachedOsmHospitals,
   scanLiveIndonesiaHospitalsAround,
@@ -86,6 +88,7 @@ const MapScreen: React.FC = () => {
   const nearestHospital = useLocationStore(selectNearestHospital);
   const isTracking = useLocationStore(selectIsTracking);
   const locationError = useLocationStore(selectLocationError);
+  const medicalProfile = useAppStore(selectMedicalProfile);
   const themeMode = useAppStore((s) => s.themeMode);
   const setNearbyHospitals = useAppStore((s) => s.setNearbyHospitals);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
@@ -265,6 +268,7 @@ const MapScreen: React.FC = () => {
           location: userLocation,
           nearestAmbulanceId: localNearestAmb?.id ?? null,
           nearestHospitalId: localNearestHosp?.id ?? null,
+          medicalSummary: buildSafeSosMedicalSummary(medicalProfile),
           triggeredAt: Date.now(),
         }
       );

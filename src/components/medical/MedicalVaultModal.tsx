@@ -32,6 +32,13 @@ import {
   deleteDocumentFromVault,
 } from '../../services/fileVault';
 import { requestJustInTimePermission } from '../../services/permissionManager';
+import {
+  backupMedicalDataToSupabase,
+  restoreMedicalDataFromSupabase,
+  signInWithSupabase,
+  signOutFromSupabase,
+  signUpWithSupabase,
+} from '../../services/supabaseClient';
 import { LIGHT_THEME, DARK_THEME, COLORS } from '../../constants';
 import { BloodType, EmergencyContact, MedicalDocument } from '../../types';
 
@@ -64,7 +71,7 @@ interface MedicalVaultModalProps {
 }
 
 export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, onClose }) => {
-  const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'documents'>('profile');
+  const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'documents' | 'cloud'>('profile');
   const [loading, setLoading] = useState<boolean>(false);
 
   // Zustand State
@@ -78,8 +85,17 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const setMedicalDocuments = useAppStore((s) => s.setMedicalDocuments);
   const addMedicalDocument = useAppStore((s) => s.addMedicalDocument);
   const removeMedicalDocument = useAppStore((s) => s.removeMedicalDocument);
+  const cloudUser = useAppStore((s) => s.cloudUser);
+  const setCloudUser = useAppStore((s) => s.setCloudUser);
+  const lastCloudBackupAt = useAppStore((s) => s.lastCloudBackupAt);
+  const setLastCloudBackupAt = useAppStore((s) => s.setLastCloudBackupAt);
   const themeMode = useAppStore((s) => s.themeMode);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+
+  // Form State Cloud Auth Opsional
+  const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
+  const [authEmail, setAuthEmail] = useState<string>('');
+  const [authPassword, setAuthPassword] = useState<string>('');
 
   // Form State Profil Medis
   const [nik, setNik] = useState<string>('');
@@ -190,7 +206,22 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
 
     if (success) {
       setMedicalProfile(updated);
-      Alert.alert('Tersimpan Aman', 'Data rekam medis berhasil dienkripsi ke Hardware-Backed Keystore.');
+      if (cloudUser) {
+        const synced = await backupMedicalDataToSupabase(
+          cloudUser.id,
+          updated,
+          emergencyContacts
+        );
+        if (synced.success) {
+          setLastCloudBackupAt(Date.now());
+        }
+      }
+      Alert.alert(
+        'Tersimpan Aman',
+        cloudUser
+          ? 'Data rekam medis terenkripsi di perangkat & otomatis ter-backup ke Supabase Cloud.'
+          : 'Data rekam medis berhasil dienkripsi ke Hardware-Backed Keystore.'
+      );
     } else {
       Alert.alert('Gagal', 'Terjadi kesalahan saat mengenkripsi data rekam medis.');
     }
@@ -215,6 +246,15 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     addEmergencyContact(newContact);
     await saveSecureEmergencyContacts(updated);
 
+    if (cloudUser) {
+      const synced = await backupMedicalDataToSupabase(
+        cloudUser.id,
+        medicalProfile,
+        updated
+      );
+      if (synced.success) setLastCloudBackupAt(Date.now());
+    }
+
     setContactName('');
     setContactPhone('');
     Alert.alert('Berhasil', 'Kontak darurat offline tersimpan di perangkat.');
@@ -225,6 +265,123 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     removeEmergencyContact(id);
     const filtered = emergencyContacts.filter((c) => c.id !== id);
     await saveSecureEmergencyContacts(filtered);
+    if (cloudUser) {
+      await backupMedicalDataToSupabase(cloudUser.id, medicalProfile, filtered);
+    }
+  };
+
+  // Handler Login / Daftar Akun Cloud Opsional (Supabase Auth)
+  const handleCloudAuth = async () => {
+    if (!authEmail.trim() || authPassword.length < 6) {
+      Alert.alert('Validasi', 'Masukkan email valid dan kata sandi minimal 6 karakter.');
+      return;
+    }
+
+    setLoading(true);
+    if (authMode === 'register') {
+      const res = await signUpWithSupabase(authEmail, authPassword);
+      setLoading(false);
+      if (res.error) {
+        Alert.alert('Pendaftaran Gagal', res.error);
+        return;
+      }
+      if (res.needsEmailConfirmation) {
+        Alert.alert(
+          'Cek Email Anda',
+          'Tautan verifikasi telah dikirim ke email Anda. Klik tautan tersebut lalu masuk kembali.'
+        );
+        setAuthMode('login');
+        return;
+      }
+      if (res.user) {
+        setCloudUser(res.user);
+        setAuthPassword('');
+        Alert.alert('Berhasil', `Akun terdaftar & terhubung sebagai ${res.user.email}`);
+      }
+    } else {
+      const res = await signInWithSupabase(authEmail, authPassword);
+      setLoading(false);
+      if (res.error || !res.user) {
+        Alert.alert('Gagal Masuk', res.error || 'Email atau kata sandi salah.');
+        return;
+      }
+      setCloudUser(res.user);
+      setAuthPassword('');
+      Alert.alert('Terhubung ke Cloud', `Berhasil masuk sebagai ${res.user.email}`);
+    }
+  };
+
+  // Backup Manual ke Supabase
+  const handleBackupToCloud = async () => {
+    if (!cloudUser) return;
+    setLoading(true);
+    const currentProfile = medicalProfile ?? {
+      nik,
+      fullName,
+      birthDate: '1995-05-12',
+      bloodType,
+      allergies: allergiesText.split(',').map((s) => s.trim()).filter(Boolean),
+      chronicDiseases: diseasesText.split(',').map((s) => s.trim()).filter(Boolean),
+      currentMedications: [],
+      emergencyNotes,
+      updatedAt: Date.now(),
+    };
+
+    const res = await backupMedicalDataToSupabase(
+      cloudUser.id,
+      currentProfile,
+      emergencyContacts
+    );
+    setLoading(false);
+
+    if (res.success) {
+      setLastCloudBackupAt(Date.now());
+      Alert.alert('☁️ Backup Berhasil', 'Rekam medis & kontak darurat berhasil diamankan ke Supabase (RLS aktif).');
+    } else {
+      Alert.alert('Gagal Backup', res.error || 'Periksa koneksi internet atau konfigurasi RLS Supabase.');
+    }
+  };
+
+  // Restore Data dari Supabase ke Perangkat Lokal
+  const handleRestoreFromCloud = async () => {
+    if (!cloudUser) return;
+    setLoading(true);
+    const res = await restoreMedicalDataFromSupabase(cloudUser.id);
+    setLoading(false);
+
+    if (res.error) {
+      Alert.alert('Gagal Restore', res.error);
+      return;
+    }
+
+    if (res.profile) {
+      setMedicalProfile(res.profile);
+      await saveSecureMedicalProfile(res.profile);
+      setNik(res.profile.nik);
+      setFullName(res.profile.fullName);
+      setBloodType(res.profile.bloodType);
+      setAllergiesText(res.profile.allergies.join(', '));
+      setDiseasesText(res.profile.chronicDiseases.join(', '));
+      setEmergencyNotes(res.profile.emergencyNotes);
+    }
+
+    if (res.contacts.length > 0) {
+      setEmergencyContacts(res.contacts);
+      await saveSecureEmergencyContacts(res.contacts);
+    }
+
+    Alert.alert(
+      '⬇️ Restore Selesai',
+      res.profile || res.contacts.length > 0
+        ? 'Data dari Supabase Cloud telah dipulihkan & dienkripsi ulang secara offline di perangkat.'
+        : 'Belum ada data backup tersimpan untuk akun ini.'
+    );
+  };
+
+  const handleCloudSignOut = async () => {
+    await signOutFromSupabase();
+    setCloudUser(null);
+    Alert.alert('Keluar Akun', 'Sesi cloud ditutup. Data offline lokal Anda di HP tetap tersimpan aman.');
   };
 
   // Just-In-Time Permission & Unggah Dokumen Medis
@@ -333,7 +490,7 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
               onPress={() => setActiveTab('profile')}
             >
               <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'profile' && styles.tabTextActive]}>
-                🩸 Rekam Medis
+                🩸 Medis
               </Text>
             </TouchableOpacity>
             <TouchableOpacity
@@ -358,6 +515,18 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             >
               <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'documents' && styles.tabTextActive]}>
                 📁 Brankas ({medicalDocuments.length})
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[
+                styles.tab,
+                { backgroundColor: themeMode === 'dark' ? '#334155' : '#F0F2F5' },
+                activeTab === 'cloud' && { backgroundColor: colors.secondary }
+              ]}
+              onPress={() => setActiveTab('cloud')}
+            >
+              <Text style={[styles.tabText, { color: colors.textSecondary }, activeTab === 'cloud' && styles.tabTextActive]}>
+                {cloudUser ? '☁️ Aktif' : '☁️ Backup'}
               </Text>
             </TouchableOpacity>
           </View>
@@ -701,6 +870,126 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                       </View>
                     );
                   })
+                )}
+              </View>
+            )}
+
+            {/* TAB 4: LOGIN OPSIONAL & BACKUP CLOUD SUPABASE */}
+            {activeTab === 'cloud' && (
+              <View>
+                <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD', borderLeftColor: colors.secondary }]}>
+                  <Text style={[styles.shieldText, { color: colors.secondary }]}>
+                    ☁️ Backup Cloud Opsional (Supabase Auth + RLS): Aplikasi darurat tetap bisa dipakai tanpa login. Login hanya jika ingin mem-backup data medis saat ganti HP.
+                  </Text>
+                </View>
+
+                {cloudUser ? (
+                  <View style={[styles.cloudBox, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
+                    <Text style={[styles.cloudStatusTitle, { color: colors.success }]}>
+                      🟢 Akun Cloud Terhubung
+                    </Text>
+                    <Text style={[styles.cloudEmailText, { color: colors.textPrimary }]}>
+                      Email: {cloudUser.email}
+                    </Text>
+                    <Text style={[styles.cloudMetaText, { color: colors.textSecondary }]}>
+                      Backup terakhir:{' '}
+                      {lastCloudBackupAt
+                        ? formatUploadedDate(lastCloudBackupAt)
+                        : 'Belum dilakukan di sesi ini'}
+                    </Text>
+
+                    <TouchableOpacity
+                      style={[styles.saveBtn, { backgroundColor: colors.secondary, marginTop: 14 }]}
+                      onPress={handleBackupToCloud}
+                    >
+                      <Text style={styles.saveBtnText}>⬆️ Backup Data ke Cloud Sekarang</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.saveBtn, { backgroundColor: colors.success, marginTop: 10 }]}
+                      onPress={handleRestoreFromCloud}
+                    >
+                      <Text style={styles.saveBtnText}>⬇️ Pulihkan (Restore) dari Cloud</Text>
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      style={[styles.logoutBtn, { borderColor: colors.danger }]}
+                      onPress={handleCloudSignOut}
+                    >
+                      <Text style={[styles.logoutBtnText, { color: colors.danger }]}>
+                        🚪 Keluar Akun Cloud
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : (
+                  <View style={[styles.cloudBox, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
+                    <View style={styles.authModeRow}>
+                      <TouchableOpacity
+                        style={[
+                          styles.authModeBtn,
+                          { backgroundColor: colors.inputBg },
+                          authMode === 'login' && { backgroundColor: colors.secondary },
+                        ]}
+                        onPress={() => setAuthMode('login')}
+                      >
+                        <Text
+                          style={[
+                            styles.authModeText,
+                            { color: authMode === 'login' ? '#FFFFFF' : colors.textSecondary },
+                          ]}
+                        >
+                          Masuk Akun
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[
+                          styles.authModeBtn,
+                          { backgroundColor: colors.inputBg },
+                          authMode === 'register' && { backgroundColor: colors.secondary },
+                        ]}
+                        onPress={() => setAuthMode('register')}
+                      >
+                        <Text
+                          style={[
+                            styles.authModeText,
+                            { color: authMode === 'register' ? '#FFFFFF' : colors.textSecondary },
+                          ]}
+                        >
+                          Daftar Baru
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+
+                    <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Email Pengguna</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
+                      value={authEmail}
+                      onChangeText={setAuthEmail}
+                      placeholder="contoh@email.com"
+                      placeholderTextColor={colors.textDisabled}
+                      keyboardType="email-address"
+                      autoCapitalize="none"
+                    />
+
+                    <Text style={[styles.fieldLabel, { color: colors.textPrimary }]}>Kata Sandi (min. 6 karakter)</Text>
+                    <TextInput
+                      style={[styles.input, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
+                      value={authPassword}
+                      onChangeText={setAuthPassword}
+                      placeholder="••••••"
+                      placeholderTextColor={colors.textDisabled}
+                      secureTextEntry
+                    />
+
+                    <TouchableOpacity
+                      style={[styles.saveBtn, { backgroundColor: colors.secondary, marginTop: 16 }]}
+                      onPress={handleCloudAuth}
+                    >
+                      <Text style={styles.saveBtnText}>
+                        {authMode === 'login' ? '☁️ Masuk & Aktifkan Backup' : '✨ Daftar Akun Cloud'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
                 )}
               </View>
             )}
@@ -1223,5 +1512,49 @@ const styles = StyleSheet.create({
     color: COLORS.textSecondary,
     textAlign: 'center',
     marginTop: 4,
+  },
+  cloudBox: {
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 16,
+  },
+  cloudStatusTitle: {
+    fontSize: 15,
+    fontWeight: '800',
+    marginBottom: 6,
+  },
+  cloudEmailText: {
+    fontSize: 13,
+    fontWeight: '700',
+  },
+  cloudMetaText: {
+    fontSize: 11,
+    marginTop: 4,
+  },
+  authModeRow: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 10,
+  },
+  authModeBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  authModeText: {
+    fontSize: 12,
+    fontWeight: '800',
+  },
+  logoutBtn: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 11,
+    alignItems: 'center',
+    marginTop: 12,
+  },
+  logoutBtnText: {
+    fontSize: 13,
+    fontWeight: '800',
   },
 });

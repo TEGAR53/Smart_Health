@@ -25,6 +25,7 @@ import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanner';
 import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
+import { buildSafeSosMedicalSummary } from '../services/supabaseClient';
 
 interface HomeScreenProps {
   onNavigateToMap: () => void;
@@ -110,6 +111,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           location: userLocation,
           nearestAmbulanceId: localNearestAmb?.id ?? null,
           nearestHospitalId: localNearestHosp?.id ?? null,
+          medicalSummary: buildSafeSosMedicalSummary(medicalProfile),
           triggeredAt: Date.now(),
         }
       );
