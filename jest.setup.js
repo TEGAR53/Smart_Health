@@ -39,10 +39,29 @@ jest.mock('react-native', () => ({
     vibrate: jest.fn(),
     cancel: jest.fn(),
   },
+  Animated: {
+    Value: jest.fn(() => ({ setValue: jest.fn() })),
+    View: 'AnimatedView',
+    timing: jest.fn(),
+    sequence: jest.fn(),
+    parallel: jest.fn(),
+    loop: jest.fn(() => ({ start: jest.fn(), stop: jest.fn() })),
+  },
   AppState: {
     currentState: 'active',
     addEventListener: jest.fn(() => ({ remove: jest.fn() })),
   },
+}));
+
+// Mock react-native-maps
+jest.mock('react-native-maps', () => ({
+  __esModule: true,
+  default: 'MapView',
+  MapView: 'MapView',
+  Marker: 'Marker',
+  Callout: 'Callout',
+  Circle: 'Circle',
+  PROVIDER_GOOGLE: 'google',
 }));
 
 // Mock react-native-safe-area-context
@@ -81,6 +100,7 @@ jest.mock('react-native-reanimated', () => {
     withTiming: jest.fn((val) => val),
     withRepeat: jest.fn((val) => val),
     withSequence: jest.fn((...vals) => vals[vals.length - 1]),
+    cancelAnimation: jest.fn(),
   };
 });
 

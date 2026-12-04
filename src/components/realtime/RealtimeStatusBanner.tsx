@@ -4,7 +4,7 @@
 // Milestone 3: Deliverable #2 & #3
 // ============================================================
 
-import React from 'react';
+import React, { memo, useCallback, useMemo } from 'react';
 import {
   View,
   Text,
@@ -27,7 +27,7 @@ interface RealtimeStatusBannerProps {
   compact?: boolean;
 }
 
-export const RealtimeStatusBanner: React.FC<RealtimeStatusBannerProps> = ({
+export const RealtimeStatusBanner: React.FC<RealtimeStatusBannerProps> = memo(({
   compact = false,
 }) => {
   const connectionStatus = useAppStore(selectConnectionStatus);
@@ -37,40 +37,47 @@ export const RealtimeStatusBanner: React.FC<RealtimeStatusBannerProps> = ({
   const lastSyncedAt = useAppStore(selectLastSyncedAt);
   const setSimulatedOffline = useAppStore((s) => s.setSimulatedOffline);
   const themeMode = useAppStore(selectThemeMode);
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(
+    () => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME),
+    [themeMode]
+  );
 
   const isOffline = connectionStatus === 'OFFLINE_FALLBACK';
   const isReconnecting = connectionStatus === 'RECONNECTING';
 
-  const statusConfig = isOffline
-    ? {
+  const statusConfig = useMemo(() => {
+    if (isOffline) {
+      return {
         dotColor: colors.warning,
         bg: themeMode === 'dark' ? '#3B2810' : '#FFF7ED',
         border: colors.warning,
         title: '🟠 OFFLINE FALLBACK AKTIF',
         sub: 'Menampilkan cache faskes lokal & antrean SOS aman.',
-      }
-    : isReconnecting
-    ? {
+      };
+    }
+    if (isReconnecting) {
+      return {
         dotColor: colors.accent,
         bg: themeMode === 'dark' ? '#2E2610' : '#FEFCE8',
         border: colors.accent,
         title: '🟡 MENYAMBUNG ULANG STREAM...',
         sub: 'Memulihkan koneksi real-time & menyinkronkan antrean.',
-      }
-    : {
-        dotColor: colors.success,
-        bg: themeMode === 'dark' ? '#122E1E' : '#F0FDF4',
-        border: colors.success,
-        title: '🟢 LIVE STREAM REAL-TIME',
-        sub: realtimeFeedLog || 'Pembaruan posisi ambulans & bed IGD aktif.',
       };
+    }
+    return {
+      dotColor: colors.success,
+      bg: themeMode === 'dark' ? '#122E1E' : '#F0FDF4',
+      border: colors.success,
+      title: '🟢 LIVE STREAM REAL-TIME',
+      sub: realtimeFeedLog || 'Pembaruan posisi ambulans & bed IGD aktif.',
+    };
+  }, [colors, isOffline, isReconnecting, realtimeFeedLog, themeMode]);
 
-  const handleToggleOfflineDemo = async () => {
+  const handleToggleOfflineDemo = useCallback(async () => {
     const nextOffline = !isSimulatedOffline;
     setSimulatedOffline(nextOffline);
     await realtimeStreamManager.setOfflineSimulation(nextOffline);
-  };
+  }, [isSimulatedOffline, setSimulatedOffline]);
 
   const formattedSync = lastSyncedAt
     ? new Date(lastSyncedAt).toLocaleTimeString('id-ID', {
@@ -151,7 +158,9 @@ export const RealtimeStatusBanner: React.FC<RealtimeStatusBannerProps> = ({
       </View>
     </View>
   );
-};
+});
+
+RealtimeStatusBanner.displayName = 'RealtimeStatusBanner';
 
 const styles = StyleSheet.create({
   container: {

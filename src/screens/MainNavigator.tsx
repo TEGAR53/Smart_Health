@@ -5,7 +5,7 @@
 // Mendukung Dynamic Dark & Light Mode Theme
 // ============================================================
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -45,7 +45,16 @@ export const MainNavigator: React.FC = () => {
   const setCloudUser = useAppStore((s) => s.setCloudUser);
   const insets = useSafeAreaInsets();
   const { isLandscape } = useResponsiveLayout();
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(
+    () => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME),
+    [themeMode]
+  );
+
+  const navigateToMap = useCallback(() => setActiveTab('map'), []);
+  const navigateToHome = useCallback(() => setActiveTab('home'), []);
+  const navigateToFirstAid = useCallback(() => setActiveTab('firstAid'), []);
+  const openVault = useCallback(() => setVaultModalVisible(true), []);
+  const closeVault = useCallback(() => setVaultModalVisible(false), []);
 
   // Jalankan tracking lokasi & real-time RxJS/WebSocket pipeline di root
   // agar tetap aktif saat berpindah tab maupun masuk background
@@ -55,21 +64,30 @@ export const MainNavigator: React.FC = () => {
   useEffect(() => {
     setTrackingMode('NORMAL');
 
-    // Preload data medis lokal & sesi akun cloud opsional saat boot
+    let isMounted = true;
+    // Preload data medis lokal & sesi akun cloud opsional saat boot dengan explicit error catch
     const hydrateOfflineAndAuth = async () => {
-      const [profile, contacts, docs, cloudUser] = await Promise.all([
-        loadSecureMedicalProfile(),
-        loadSecureEmergencyContacts(),
-        loadDocumentsFromVault(),
-        getCurrentSupabaseUser(),
-      ]);
-      if (profile) setMedicalProfile(profile);
-      if (contacts.length > 0) setEmergencyContacts(contacts);
-      if (docs.length > 0) setMedicalDocuments(docs);
-      if (cloudUser) setCloudUser(cloudUser);
+      try {
+        const [profile, contacts, docs, cloudUser] = await Promise.all([
+          loadSecureMedicalProfile(),
+          loadSecureEmergencyContacts(),
+          loadDocumentsFromVault(),
+          getCurrentSupabaseUser(),
+        ]);
+        if (!isMounted) return;
+        if (profile) setMedicalProfile(profile);
+        if (contacts.length > 0) setEmergencyContacts(contacts);
+        if (docs.length > 0) setMedicalDocuments(docs);
+        if (cloudUser) setCloudUser(cloudUser);
+      } catch (err) {
+        console.warn('[MainNavigator] Gagal memuat data lokal awal:', err);
+      }
     };
 
     void hydrateOfflineAndAuth();
+    return () => {
+      isMounted = false;
+    };
   }, [
     setCloudUser,
     setEmergencyContacts,
@@ -84,9 +102,9 @@ export const MainNavigator: React.FC = () => {
       <View style={styles.content}>
         {activeTab === 'home' && (
           <HomeScreen
-            onNavigateToMap={() => setActiveTab('map')}
-            onNavigateToVault={() => setVaultModalVisible(true)}
-            onNavigateToFirstAid={() => setActiveTab('firstAid')}
+            onNavigateToMap={navigateToMap}
+            onNavigateToVault={openVault}
+            onNavigateToFirstAid={navigateToFirstAid}
           />
         )}
         {activeTab === 'map' && <MapScreen />}
@@ -108,7 +126,7 @@ export const MainNavigator: React.FC = () => {
         {/* Tab 1: Beranda */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
-          onPress={() => setActiveTab('home')}
+          onPress={navigateToHome}
           activeOpacity={0.7}
         >
           <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape, activeTab === 'home' && styles.tabIconActive]}>🏠</Text>
@@ -124,7 +142,7 @@ export const MainNavigator: React.FC = () => {
         {/* Tab 2: Radar Peta (LBS) */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
-          onPress={() => setActiveTab('map')}
+          onPress={navigateToMap}
           activeOpacity={0.7}
         >
           <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape, activeTab === 'map' && styles.tabIconActive]}>🗺️</Text>
@@ -140,7 +158,7 @@ export const MainNavigator: React.FC = () => {
         {/* Tab 3: Paspor Medis Terenkripsi */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
-          onPress={() => setVaultModalVisible(true)}
+          onPress={openVault}
           activeOpacity={0.7}
         >
           <View style={styles.vaultIconWrapper}>
@@ -152,7 +170,7 @@ export const MainNavigator: React.FC = () => {
         {/* Tab 4: Panduan P3K */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
-          onPress={() => setActiveTab('firstAid')}
+          onPress={navigateToFirstAid}
           activeOpacity={0.7}
         >
           <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape, activeTab === 'firstAid' && styles.tabIconActive]}>🩹</Text>
@@ -169,7 +187,7 @@ export const MainNavigator: React.FC = () => {
       {/* Modal Paspor Medis */}
       <MedicalVaultModal
         visible={vaultModalVisible}
-        onClose={() => setVaultModalVisible(false)}
+        onClose={closeVault}
       />
     </View>
   );

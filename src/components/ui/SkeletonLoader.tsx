@@ -7,10 +7,11 @@
 // untuk kartu faskes, form rekam medis, dan panduan P3K.
 // ============================================================
 
-import React, { useEffect } from 'react';
+import React, { memo, useEffect, useMemo } from 'react';
 import { View, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import Animated, {
   Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
@@ -27,7 +28,7 @@ interface SkeletonBlockProps {
   style?: StyleProp<ViewStyle>;
 }
 
-export const SkeletonBlock: React.FC<SkeletonBlockProps> = ({
+export const SkeletonBlock: React.FC<SkeletonBlockProps> = memo(({
   width = '100%',
   height,
   borderRadius = 8,
@@ -45,6 +46,10 @@ export const SkeletonBlock: React.FC<SkeletonBlockProps> = ({
       -1,
       false
     );
+
+    return () => {
+      cancelAnimation(pulse);
+    };
   }, [pulse]);
 
   const animatedStyle = useAnimatedStyle(() => ({
@@ -67,14 +72,16 @@ export const SkeletonBlock: React.FC<SkeletonBlockProps> = ({
       ]}
     />
   );
-};
+});
+
+SkeletonBlock.displayName = 'SkeletonBlock';
 
 /**
  * Skeleton placeholder untuk kartu RS/Ambulans saat stream/GPS awal dimuat
  */
-export const FacilityCardSkeleton: React.FC<{ count?: number }> = ({ count = 2 }) => {
+export const FacilityCardSkeleton: React.FC<{ count?: number }> = memo(({ count = 2 }) => {
   const themeMode = useAppStore(selectThemeMode);
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(() => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME), [themeMode]);
 
   return (
     <View style={styles.listGap}>
@@ -102,14 +109,16 @@ export const FacilityCardSkeleton: React.FC<{ count?: number }> = ({ count = 2 }
       ))}
     </View>
   );
-};
+});
+
+FacilityCardSkeleton.displayName = 'FacilityCardSkeleton';
 
 /**
  * Skeleton placeholder untuk modal Rekam Medis saat dekripsi / cloud restore berlangsung
  */
-export const MedicalVaultSkeleton: React.FC = () => {
+export const MedicalVaultSkeleton: React.FC = memo(() => {
   const themeMode = useAppStore(selectThemeMode);
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(() => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME), [themeMode]);
 
   return (
     <View style={styles.vaultContainer}>
@@ -129,7 +138,9 @@ export const MedicalVaultSkeleton: React.FC = () => {
       <SkeletonBlock width="100%" height={46} borderRadius={10} style={styles.mt8} />
     </View>
   );
-};
+});
+
+MedicalVaultSkeleton.displayName = 'MedicalVaultSkeleton';
 
 const styles = StyleSheet.create({
   listGap: {

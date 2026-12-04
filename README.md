@@ -96,6 +96,15 @@ Precision Selector → UI Re-render (hanya komponen yang subscribe)
 
 ---
 
+### Milestone 5 — AI Vibe Coding Refactoring, 16ms Profiling & Memory Leak Audit (Pertemuan 13)
+**Sub-CPMK 11**: Audit arsitektural, optimasi performa 60 FPS (*16-Millisecond Mandate*), dan evaluasi etika engineering (AIK).
+- [x] **Architect's Audit Protocol — Check 1 (Explicit Error Handling & Permissions)**: Taksonomi error eksplisit (`src/utils/errorHandler.ts`), proteksi `safeOpenEmergencyDialer` tanpa *silent catch*, `AppErrorBoundary` global (`src/components/ui/AppErrorBoundary.tsx`) pada `app/_layout.tsx` dengan akses panggilan darurat 119, serta validasi Just-In-Time permissions.
+- [x] **Architect's Audit Protocol — Check 2 (Graceful Fallbacks & Skeleton UI)**: Integrasi `SkeletonLoader` pada fase muat awal dan sinkronisasi, serta pembedaan status `ONLINE` / `RECONNECTING` / `OFFLINE_FALLBACK` beserta antrean outbox SOS aman.
+- [x] **Architect's Audit Protocol — Check 3 (Unsubscribe & Cleanup — Zero Memory Leak)**: Pembatalan animasi UI thread (`cancelAnimation`) saat unmount pada `AnimatedInteractions.tsx` & `SkeletonLoader.tsx`, penutupan `BehaviorSubject` & RxJS `Subscription` di `useReactiveFacilitySearch.ts`, serta pembersihan handler WebSocket & Supabase Realtime channel di `realtimeEmergencyStream.ts`.
+- [x] **16-Millisecond Mandate Profiling**: Penerapan selektif `React.memo`, `useMemo`, dan `useCallback` pada komponen peta (`HospitalMarker`, `AmbulanceMarker`, `UserLocationMarker`), layar utama (`HomeScreen`, `MapScreen`, `FirstAidScreen`), dan komponen UI real-time untuk mencegah *re-render* berlebih saat update GPS tiap detik.
+
+---
+
 ## ⚙️ Panduan Instalasi & Menjalankan
 
 ### Prasyarat

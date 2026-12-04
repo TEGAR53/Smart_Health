@@ -18,7 +18,6 @@ import {
   Alert,
   Platform,
   Vibration,
-  Linking,
   KeyboardAvoidingView,
 } from 'react-native';
 import MapView, { Circle, PROVIDER_GOOGLE, Region } from 'react-native-maps';
@@ -65,6 +64,7 @@ import {
   GEOFENCE_CONFIG,
 } from '../constants';
 import { formatDistance } from '../utils/haversine';
+import { safeOpenEmergencyDialer } from '../utils/errorHandler';
 
 const INDONESIA_OVERVIEW_REGION: Region = {
   latitude: -2.5,
@@ -98,9 +98,19 @@ const MapScreen: React.FC = () => {
   const medicalProfile = useAppStore(selectMedicalProfile);
   const themeMode = useAppStore((s) => s.themeMode);
   const setNearbyHospitals = useAppStore((s) => s.setNearbyHospitals);
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(
+    () => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME),
+    [themeMode]
+  );
   const { isLandscape, width } = useResponsiveLayout();
   const landscapeDockWidth = Math.min(315, Math.max(245, Math.round(width * 0.42)));
+
+  const handleOpenVault = useCallback(() => setVaultVisible(true), []);
+  const handleCloseVault = useCallback(() => setVaultVisible(false), []);
+  const handleToggleSearchPanel = useCallback(
+    () => setShowSearchPanel((prev) => !prev),
+    []
+  );
 
   // ── RxJS Reactive Search & Filter Pipeline (M3) ───────────
   const { filteredAmbulances, filteredHospitals } = useReactiveFacilitySearch(250);
@@ -296,10 +306,12 @@ const MapScreen: React.FC = () => {
         [
           {
             text: `Hubungi ${localNearestHosp?.emergencyPhone || EMERGENCY_NUMBERS.AMBULANCE}`,
-            onPress: () =>
-              Linking.openURL(
-                `tel:${localNearestHosp?.emergencyPhone || EMERGENCY_NUMBERS.AMBULANCE}`
-              ).catch(() => {}),
+            onPress: () => {
+              void safeOpenEmergencyDialer(
+                localNearestHosp?.emergencyPhone || EMERGENCY_NUMBERS.AMBULANCE,
+                localNearestHosp?.shortName || 'Ambulans 119'
+              );
+            },
           },
           { text: 'Tutup', style: 'cancel' },
         ]
@@ -504,7 +516,7 @@ const MapScreen: React.FC = () => {
                 borderColor: colors.secondaryLight,
               },
             ]}
-            onPress={() => setVaultVisible(true)}
+            onPress={handleOpenVault}
             accessibilityLabel="Buka Rekam Medis & Brankas Aman"
           >
             <Text style={styles.vaultHeaderBtnIcon}>🛡️</Text>
@@ -548,7 +560,7 @@ const MapScreen: React.FC = () => {
                   borderColor: showSearchPanel ? colors.primary : colors.border,
                 },
               ]}
-              onPress={() => setShowSearchPanel((prev) => !prev)}
+              onPress={handleToggleSearchPanel}
             >
               <Text
                 style={[
@@ -814,11 +826,12 @@ const MapScreen: React.FC = () => {
                   </TouchableOpacity>
                   <TouchableOpacity
                     style={[styles.dockActionBtn, { backgroundColor: colors.success }]}
-                    onPress={() =>
-                      Linking.openURL(`tel:${activeHospital.emergencyPhone}`).catch(
-                        () => {}
-                      )
-                    }
+                    onPress={() => {
+                      void safeOpenEmergencyDialer(
+                        activeHospital.emergencyPhone,
+                        activeHospital.shortName || activeHospital.name
+                      );
+                    }}
                   >
                     <Text style={[styles.dockActionText, { color: '#FFFFFF' }]}>
                       📞 IGD
@@ -884,7 +897,7 @@ const MapScreen: React.FC = () => {
       {/* ── Milestone 2: Medical Vault Modal ── */}
       <MedicalVaultModal
         visible={vaultVisible}
-        onClose={() => setVaultVisible(false)}
+        onClose={handleCloseVault}
       />
       </KeyboardAvoidingView>
     </SafeAreaView>
@@ -1226,4 +1239,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default MapScreen;
+export default React.memo(MapScreen);

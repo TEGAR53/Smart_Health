@@ -69,11 +69,17 @@ describe('Milestone 4: Advanced UI Polish, Animations & Responsiveness', () => {
 
   // ── 2. Komponen Animasi react-native-reanimated ──────────────
   describe('Deliverable 2: Mikro-Interaksi & Animasi Reanimated', () => {
+    const isReactComponent = (comp: unknown) =>
+      typeof comp === 'function' ||
+      (typeof comp === 'object' &&
+        comp !== null &&
+        (comp as { $$typeof?: symbol }).$$typeof === Symbol.for('react.memo'));
+
     it('mengekspor komponen mikro-interaksi dan pulse SOS berbasis Reanimated', () => {
-      expect(typeof AnimatedPressableScale).toBe('function');
-      expect(typeof ReanimatedPanicPulse).toBe('function');
-      expect(typeof AnimatedRadarDot).toBe('function');
-      expect(typeof FadeInCard).toBe('function');
+      expect(isReactComponent(AnimatedPressableScale)).toBe(true);
+      expect(isReactComponent(ReanimatedPanicPulse)).toBe(true);
+      expect(isReactComponent(AnimatedRadarDot)).toBe(true);
+      expect(isReactComponent(FadeInCard)).toBe(true);
     });
 
     it('menjalankan fungsi animasi react-native-reanimated tanpa error runtime', () => {
@@ -91,10 +97,16 @@ describe('Milestone 4: Advanced UI Polish, Animations & Responsiveness', () => {
 
   // ── 3. Skeleton Loaders, KeyboardAvoidingView & SafeAreaProvider ─
   describe('Deliverable 3: Skeleton Loaders, Keyboard & SafeArea', () => {
+    const isReactComponent = (comp: unknown) =>
+      typeof comp === 'function' ||
+      (typeof comp === 'object' &&
+        comp !== null &&
+        (comp as { $$typeof?: symbol }).$$typeof === Symbol.for('react.memo'));
+
     it('mengekspor seluruh komponen Skeleton Loader untuk loading state', () => {
-      expect(typeof SkeletonBlock).toBe('function');
-      expect(typeof FacilityCardSkeleton).toBe('function');
-      expect(typeof MedicalVaultSkeleton).toBe('function');
+      expect(isReactComponent(SkeletonBlock)).toBe(true);
+      expect(isReactComponent(FacilityCardSkeleton)).toBe(true);
+      expect(isReactComponent(MedicalVaultSkeleton)).toBe(true);
     });
 
     it('memastikan SafeAreaProvider & KeyboardAvoidingView tersedia dan terkonfigurasi', () => {

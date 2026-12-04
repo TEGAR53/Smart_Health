@@ -4,7 +4,7 @@
 // Mendukung Dynamic Light & Dark Mode
 // ============================================================
 
-import React, { useState } from 'react';
+import React, { memo, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -91,11 +91,14 @@ const FIRST_AID_DATA: FirstAidGuide[] = [
   },
 ];
 
-export const FirstAidScreen: React.FC = () => {
+export const FirstAidScreen: React.FC = memo(() => {
   const [selectedGuide, setSelectedGuide] = useState<FirstAidGuide>(FIRST_AID_DATA[0]);
 
   const themeMode = useAppStore((s) => s.themeMode);
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(
+    () => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME),
+    [themeMode]
+  );
   const { isLandscape, horizontalPadding } = useResponsiveLayout();
 
   return (
@@ -195,7 +198,9 @@ export const FirstAidScreen: React.FC = () => {
       </ScrollView>
     </SafeAreaView>
   );
-};
+});
+
+FirstAidScreen.displayName = 'FirstAidScreen';
 
 const styles = StyleSheet.create({
   container: {

@@ -4,7 +4,7 @@
 // Mendukung Dynamic Dark Mode / Light Mode & Audio/Vibrate SOS Siren
 // ============================================================
 
-import React, { useState } from 'react';
+import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   View,
   Text,
@@ -12,7 +12,6 @@ import {
   ScrollView,
   TouchableOpacity,
   Alert,
-  Linking,
   Vibration,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -26,6 +25,7 @@ import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanne
 import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
 import { buildSafeSosMedicalSummary } from '../services/supabaseClient';
+import { safeOpenEmergencyDialer } from '../utils/errorHandler';
 import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
 import {
   AnimatedPressableScale,
@@ -41,7 +41,7 @@ interface HomeScreenProps {
   onNavigateToFirstAid: () => void;
 }
 
-export const HomeScreen: React.FC<HomeScreenProps> = ({
+export const HomeScreen: React.FC<HomeScreenProps> = memo(({
   onNavigateToMap,
   onNavigateToVault,
   onNavigateToFirstAid,
@@ -71,11 +71,17 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
     panicButtonSize,
   } = useResponsiveLayout();
 
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(
+    () => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME),
+    [themeMode]
+  );
   const isInitialRadarLoading = !nearestAmbulance && !nearestHospital;
 
+  const handleOpenVault = useCallback(() => setVaultModalVisible(true), []);
+  const handleCloseVault = useCallback(() => setVaultModalVisible(false), []);
+
   // Toggle Sinyal Sirene / Getar SOS Lapangan
-  const handleToggleSiren = () => {
+  const handleToggleSiren = useCallback(() => {
     toggleSiren();
     if (!isSirenActive) {
       // Pola getar SOS berulang (3 pendek, 3 panjang, 3 pendek)
@@ -85,9 +91,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       Vibration.cancel();
       Alert.alert('Sirine Dimatikan', 'Sinyal getar darurat dinonaktifkan.');
     }
-  };
+  }, [isSirenActive, toggleSiren]);
 
-  const handlePanicPress = async () => {
+  const handlePanicPress = useCallback(async () => {
     if (isPanicActive) {
       Alert.alert(
         'Batalkan Status Darurat?',
@@ -147,7 +153,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         [
           {
             text: 'Panggil 119',
-            onPress: () => Linking.openURL(`tel:${EMERGENCY_NUMBERS.AMBULANCE}`).catch(() => {}),
+            onPress: () => {
+              void safeOpenEmergencyDialer(EMERGENCY_NUMBERS.AMBULANCE, 'Ambulans 119');
+            },
           },
           {
             text: 'Lihat di Peta',
@@ -157,14 +165,28 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         ]
       );
     }
-  };
+  }, [
+    activatePanic,
+    deactivatePanic,
+    isPanicActive,
+    medicalProfile,
+    nearestAmbulance,
+    nearestHospital,
+    onNavigateToMap,
+    userLocation,
+  ]);
 
-  const callEmergency = (number: string, label: string) => {
+  const callEmergency = useCallback((number: string, label: string) => {
     Alert.alert(`Panggilan Darurat ${label}`, `Hubungi nomor ${number} sekarang?`, [
       { text: 'Batal', style: 'cancel' },
-      { text: 'Panggil', onPress: () => Linking.openURL(`tel:${number}`).catch(() => {}) },
+      {
+        text: 'Panggil',
+        onPress: () => {
+          void safeOpenEmergencyDialer(number, label);
+        },
+      },
     ]);
-  };
+  }, []);
 
   return (
     <SafeAreaView
@@ -203,7 +225,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Badge Paspor Medis */}
           <TouchableOpacity
             style={[styles.profileBadge, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE', borderColor: colors.primaryLight }]}
-            onPress={() => setVaultModalVisible(true)}
+            onPress={handleOpenVault}
             accessibilityLabel="Buka Profil Medis"
           >
             <Text style={[styles.profileBadgeBlood, { color: colors.primary }]}>{medicalProfile?.bloodType || 'O+'}</Text>
@@ -302,7 +324,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Menu 2: Paspor Medis */}
           <AnimatedPressableScale
             style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
-            onPress={() => setVaultModalVisible(true)}
+            onPress={handleOpenVault}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD' }]}>
               <Text style={styles.menuIcon}>🔒</Text>
@@ -315,7 +337,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           {/* Menu 3: Kontak Darurat */}
           <AnimatedPressableScale
             style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
-            onPress={() => setVaultModalVisible(true)}
+            onPress={handleOpenVault}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#143823' : '#E8F5E9' }]}>
               <Text style={styles.menuIcon}>📞</Text>
@@ -448,11 +470,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
       {/* Modal Paspor Medis */}
       <MedicalVaultModal
         visible={vaultModalVisible}
-        onClose={() => setVaultModalVisible(false)}
+        onClose={handleCloseVault}
       />
     </SafeAreaView>
   );
-};
+});
+
+HomeScreen.displayName = 'HomeScreen';
 
 const styles = StyleSheet.create({
   container: {

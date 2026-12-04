@@ -8,7 +8,7 @@
 // dengan cleanup otomatis saat unmount.
 // ============================================================
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import {
   useAppStore,
@@ -89,7 +89,7 @@ export const useReactiveFacilitySearch = (
     });
   }
 
-  // Subscribe ke RxJS pipeline sekali saat mount, cleanup otomatis saat unmount
+  // Subscribe ke RxJS pipeline sekali saat mount, cleanup & complete otomatis saat unmount
   useEffect(() => {
     const input$ = inputSubjectRef.current!;
 
@@ -109,6 +109,12 @@ export const useReactiveFacilitySearch = (
     };
   }, [debounceMs]);
 
+  useEffect(() => {
+    return () => {
+      inputSubjectRef.current?.complete();
+    };
+  }, []);
+
   // Emit ulang ke RxJS subject saat query atau filter berubah
   useEffect(() => {
     setIsSearching(true);
@@ -127,17 +133,29 @@ export const useReactiveFacilitySearch = (
     setDataSource(synced.source);
   }, [nearbyAmbulances, nearbyHospitals, isOffline]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return {
-    query,
-    filter,
-    setQuery: setSearchQuery,
-    setFilter: setActiveFilter,
-    filteredAmbulances,
-    filteredHospitals,
-    totalMatches: filteredAmbulances.length + filteredHospitals.length,
-    isSearching,
-    dataSource,
-  };
+  return useMemo(
+    () => ({
+      query,
+      filter,
+      setQuery: setSearchQuery,
+      setFilter: setActiveFilter,
+      filteredAmbulances,
+      filteredHospitals,
+      totalMatches: filteredAmbulances.length + filteredHospitals.length,
+      isSearching,
+      dataSource,
+    }),
+    [
+      dataSource,
+      filter,
+      filteredAmbulances,
+      filteredHospitals,
+      isSearching,
+      query,
+      setActiveFilter,
+      setSearchQuery,
+    ]
+  );
 };
 
 export default useReactiveFacilitySearch;

@@ -7,7 +7,7 @@
 // untuk menjaga target 60 FPS tanpa membebani JS Thread.
 // ============================================================
 
-import React, { useEffect } from 'react';
+import React, { memo, useEffect, useMemo } from 'react';
 import {
   Pressable,
   StyleProp,
@@ -15,6 +15,17 @@ import {
   View,
   ViewStyle,
 } from 'react-native';
+import Animated, {
+  Easing,
+  FadeInDown,
+  cancelAnimation,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withSpring,
+  withTiming,
+} from 'react-native-reanimated';
 
 function flattenViewStyle(style: StyleProp<ViewStyle>): ViewStyle {
   if (!style) return {};
@@ -26,16 +37,6 @@ function flattenViewStyle(style: StyleProp<ViewStyle>): ViewStyle {
   }
   return style as ViewStyle;
 }
-import Animated, {
-  Easing,
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withRepeat,
-  withSequence,
-  withSpring,
-  withTiming,
-} from 'react-native-reanimated';
 
 interface AnimatedPressableScaleProps {
   children: React.ReactNode;
@@ -50,7 +51,7 @@ interface AnimatedPressableScaleProps {
 /**
  * Kartu / Tombol dengan efek spring scale halus saat ditekan (mikro-interaksi).
  */
-export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = ({
+export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = memo(({
   children,
   onPress,
   style,
@@ -61,54 +62,64 @@ export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = ({
 }) => {
   const scale = useSharedValue(1);
 
+  useEffect(() => {
+    return () => {
+      cancelAnimation(scale);
+    };
+  }, [scale]);
+
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ scale: scale.value }],
   }));
 
-  const flat = flattenViewStyle(style);
-  const {
-    flex,
-    flexGrow,
-    flexShrink,
-    flexBasis,
-    width,
-    height,
-    minWidth,
-    maxWidth,
-    alignSelf,
-    margin,
-    marginTop,
-    marginBottom,
-    marginLeft,
-    marginRight,
-    marginHorizontal,
-    marginVertical,
-    ...innerVisualStyle
-  } = flat;
+  const { outerStyle, innerVisualStyle, innerFillStyle } = useMemo(() => {
+    const flat = flattenViewStyle(style);
+    const {
+      flex,
+      flexGrow,
+      flexShrink,
+      flexBasis,
+      width,
+      height,
+      minWidth,
+      maxWidth,
+      alignSelf,
+      margin,
+      marginTop,
+      marginBottom,
+      marginLeft,
+      marginRight,
+      marginHorizontal,
+      marginVertical,
+      ...restVisual
+    } = flat;
 
-  const outerStyle: ViewStyle = {
-    ...(flex !== undefined ? { flex } : {}),
-    ...(flexGrow !== undefined ? { flexGrow } : {}),
-    ...(flexShrink !== undefined ? { flexShrink } : {}),
-    ...(flexBasis !== undefined ? { flexBasis } : {}),
-    ...(width !== undefined ? { width } : {}),
-    ...(height !== undefined ? { height } : {}),
-    ...(minWidth !== undefined ? { minWidth } : {}),
-    ...(maxWidth !== undefined ? { maxWidth } : {}),
-    ...(alignSelf !== undefined ? { alignSelf } : {}),
-    ...(margin !== undefined ? { margin } : {}),
-    ...(marginTop !== undefined ? { marginTop } : {}),
-    ...(marginBottom !== undefined ? { marginBottom } : {}),
-    ...(marginLeft !== undefined ? { marginLeft } : {}),
-    ...(marginRight !== undefined ? { marginRight } : {}),
-    ...(marginHorizontal !== undefined ? { marginHorizontal } : {}),
-    ...(marginVertical !== undefined ? { marginVertical } : {}),
-  };
+    const outer: ViewStyle = {
+      ...(flex !== undefined ? { flex } : {}),
+      ...(flexGrow !== undefined ? { flexGrow } : {}),
+      ...(flexShrink !== undefined ? { flexShrink } : {}),
+      ...(flexBasis !== undefined ? { flexBasis } : {}),
+      ...(width !== undefined ? { width } : {}),
+      ...(height !== undefined ? { height } : {}),
+      ...(minWidth !== undefined ? { minWidth } : {}),
+      ...(maxWidth !== undefined ? { maxWidth } : {}),
+      ...(alignSelf !== undefined ? { alignSelf } : {}),
+      ...(margin !== undefined ? { margin } : {}),
+      ...(marginTop !== undefined ? { marginTop } : {}),
+      ...(marginBottom !== undefined ? { marginBottom } : {}),
+      ...(marginLeft !== undefined ? { marginLeft } : {}),
+      ...(marginRight !== undefined ? { marginRight } : {}),
+      ...(marginHorizontal !== undefined ? { marginHorizontal } : {}),
+      ...(marginVertical !== undefined ? { marginVertical } : {}),
+    };
 
-  const innerFillStyle: ViewStyle = {
-    ...(width !== undefined || flex !== undefined ? { width: '100%' } : {}),
-    ...(height !== undefined ? { height: '100%' } : {}),
-  };
+    const fill: ViewStyle = {
+      ...(width !== undefined || flex !== undefined ? { width: '100%' } : {}),
+      ...(height !== undefined ? { height: '100%' } : {}),
+    };
+
+    return { outerStyle: outer, innerVisualStyle: restVisual, innerFillStyle: fill };
+  }, [style]);
 
   return (
     <Pressable
@@ -129,7 +140,9 @@ export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = ({
       </Animated.View>
     </Pressable>
   );
-};
+});
+
+AnimatedPressableScale.displayName = 'AnimatedPressableScale';
 
 interface ReanimatedPanicPulseProps {
   active: boolean;
@@ -142,7 +155,7 @@ interface ReanimatedPanicPulseProps {
  * Halo pulse darurat berbasis Reanimated di sekitar tombol SOS Panic.
  * Saat aktif memancarkan gelombang cepat; saat standby bernapas halus.
  */
-export const ReanimatedPanicPulse: React.FC<ReanimatedPanicPulseProps> = ({
+export const ReanimatedPanicPulse: React.FC<ReanimatedPanicPulseProps> = memo(({
   active,
   color,
   size,
@@ -180,6 +193,11 @@ export const ReanimatedPanicPulse: React.FC<ReanimatedPanicPulseProps> = ({
       );
       ringOpacity.value = 0.22;
     }
+
+    return () => {
+      cancelAnimation(ringScale);
+      cancelAnimation(ringOpacity);
+    };
   }, [active, ringOpacity, ringScale]);
 
   const haloStyle = useAnimatedStyle(() => ({
@@ -205,7 +223,9 @@ export const ReanimatedPanicPulse: React.FC<ReanimatedPanicPulseProps> = ({
       {children}
     </View>
   );
-};
+});
+
+ReanimatedPanicPulse.displayName = 'ReanimatedPanicPulse';
 
 interface AnimatedRadarDotProps {
   color: string;
@@ -214,7 +234,7 @@ interface AnimatedRadarDotProps {
 /**
  * Titik indikator live radar dengan animasi detak real-time via Reanimated
  */
-export const AnimatedRadarDot: React.FC<AnimatedRadarDotProps> = ({ color }) => {
+export const AnimatedRadarDot: React.FC<AnimatedRadarDotProps> = memo(({ color }) => {
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
 
@@ -235,6 +255,11 @@ export const AnimatedRadarDot: React.FC<AnimatedRadarDotProps> = ({ color }) => 
       -1,
       false
     );
+
+    return () => {
+      cancelAnimation(scale);
+      cancelAnimation(opacity);
+    };
   }, [opacity, scale]);
 
   const animStyle = useAnimatedStyle(() => ({
@@ -251,7 +276,9 @@ export const AnimatedRadarDot: React.FC<AnimatedRadarDotProps> = ({ color }) => 
       ]}
     />
   );
-};
+});
+
+AnimatedRadarDot.displayName = 'AnimatedRadarDot';
 
 interface FadeInCardProps {
   children: React.ReactNode;
@@ -262,7 +289,7 @@ interface FadeInCardProps {
 /**
  * Animasi masuk bertahap (staggered entrance) pada kartu konten
  */
-export const FadeInCard: React.FC<FadeInCardProps> = ({
+export const FadeInCard: React.FC<FadeInCardProps> = memo(({
   children,
   delayIndex = 0,
   style,
@@ -275,7 +302,9 @@ export const FadeInCard: React.FC<FadeInCardProps> = ({
       {children}
     </Animated.View>
   );
-};
+});
+
+FadeInCard.displayName = 'FadeInCard';
 
 const styles = StyleSheet.create({
   pulseWrapper: {

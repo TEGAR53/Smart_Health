@@ -5,7 +5,7 @@
 // Milestone 3: Deliverable #1
 // ============================================================
 
-import React from 'react';
+import React, { memo, useMemo } from 'react';
 import {
   View,
   Text,
@@ -41,14 +41,17 @@ interface FacilitySearchPanelProps {
   onSelectAmbulance?: (ambulance: AmbulanceUnit) => void;
 }
 
-export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
+export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = memo(({
   showResultsList = true,
   onSelectFacility,
   onSelectHospital,
   onSelectAmbulance,
 }) => {
   const themeMode = useAppStore(selectThemeMode);
-  const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const colors = useMemo(
+    () => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME),
+    [themeMode]
+  );
 
   const {
     query,
@@ -271,7 +274,9 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = ({
       )}
     </View>
   );
-};
+});
+
+FacilitySearchPanel.displayName = 'FacilitySearchPanel';
 
 const styles = StyleSheet.create({
   wrapper: {
