@@ -99,7 +99,10 @@ export const FirstAidScreen: React.FC = () => {
   const { isLandscape, horizontalPadding } = useResponsiveLayout();
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border, paddingHorizontal: horizontalPadding }]}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>🩹 Panduan Pertolongan Pertama (P3K)</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Instruksi medis darurat saat menunggu ambulans tiba</Text>

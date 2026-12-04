@@ -22,6 +22,7 @@ import { LIGHT_THEME, DARK_THEME } from '../constants';
 import { useAppStore } from '../store/locationStore';
 import useLocationTracking from '../hooks/useLocationTracking';
 import useRealtimePipeline from '../hooks/useRealtimePipeline';
+import useResponsiveLayout from '../hooks/useResponsiveLayout';
 import {
   loadSecureEmergencyContacts,
   loadSecureMedicalProfile,
@@ -43,6 +44,7 @@ export const MainNavigator: React.FC = () => {
   const setMedicalDocuments = useAppStore((s) => s.setMedicalDocuments);
   const setCloudUser = useAppStore((s) => s.setCloudUser);
   const insets = useSafeAreaInsets();
+  const { isLandscape } = useResponsiveLayout();
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   // Jalankan tracking lokasi & real-time RxJS/WebSocket pipeline di root
@@ -91,24 +93,25 @@ export const MainNavigator: React.FC = () => {
         {activeTab === 'firstAid' && <FirstAidScreen />}
       </View>
 
-      {/* ── MODERN BOTTOM NAVIGATION BAR (SafeArea Insets Adaptive) ── */}
+      {/* ── MODERN BOTTOM NAVIGATION BAR (SafeArea Insets & Landscape Adaptive) ── */}
       <View style={[
         styles.bottomBar,
         {
           backgroundColor: colors.surface,
           borderTopColor: colors.border,
-          paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 6),
-          height: 58 + Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 6),
+          paddingBottom: isLandscape ? Math.max(insets.bottom, 4) : Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 6),
+          height: (isLandscape ? 42 : 58) + (isLandscape ? Math.max(insets.bottom, 4) : Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 6)),
+          paddingTop: isLandscape ? 4 : 8,
         },
         isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF8F8', borderTopColor: colors.primary }
       ]}>
         {/* Tab 1: Beranda */}
         <TouchableOpacity
-          style={styles.tabItem}
+          style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={() => setActiveTab('home')}
           activeOpacity={0.7}
         >
-          <Text style={[styles.tabIcon, activeTab === 'home' && styles.tabIconActive]}>🏠</Text>
+          <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape, activeTab === 'home' && styles.tabIconActive]}>🏠</Text>
           <Text style={[
             styles.tabLabel,
             { color: colors.textSecondary },
@@ -120,11 +123,11 @@ export const MainNavigator: React.FC = () => {
 
         {/* Tab 2: Radar Peta (LBS) */}
         <TouchableOpacity
-          style={styles.tabItem}
+          style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={() => setActiveTab('map')}
           activeOpacity={0.7}
         >
-          <Text style={[styles.tabIcon, activeTab === 'map' && styles.tabIconActive]}>🗺️</Text>
+          <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape, activeTab === 'map' && styles.tabIconActive]}>🗺️</Text>
           <Text style={[
             styles.tabLabel,
             { color: colors.textSecondary },
@@ -136,23 +139,23 @@ export const MainNavigator: React.FC = () => {
 
         {/* Tab 3: Paspor Medis Terenkripsi */}
         <TouchableOpacity
-          style={styles.tabItem}
+          style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={() => setVaultModalVisible(true)}
           activeOpacity={0.7}
         >
           <View style={styles.vaultIconWrapper}>
-            <Text style={styles.tabIcon}>🛡️</Text>
+            <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape]}>🛡️</Text>
           </View>
           <Text style={[styles.tabLabel, { color: colors.textSecondary }]}>Paspor Medis</Text>
         </TouchableOpacity>
 
         {/* Tab 4: Panduan P3K */}
         <TouchableOpacity
-          style={styles.tabItem}
+          style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={() => setActiveTab('firstAid')}
           activeOpacity={0.7}
         >
-          <Text style={[styles.tabIcon, activeTab === 'firstAid' && styles.tabIconActive]}>🩹</Text>
+          <Text style={[styles.tabIcon, isLandscape && styles.tabIconLandscape, activeTab === 'firstAid' && styles.tabIconActive]}>🩹</Text>
           <Text style={[
             styles.tabLabel,
             { color: colors.textSecondary },
@@ -196,9 +199,17 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  tabItemLandscape: {
+    flexDirection: 'row',
+    gap: 6,
+  },
   tabIcon: {
     fontSize: 20,
     marginBottom: 2,
+  },
+  tabIconLandscape: {
+    fontSize: 16,
+    marginBottom: 0,
   },
   tabIconActive: {
     transform: [{ scale: 1.15 }],

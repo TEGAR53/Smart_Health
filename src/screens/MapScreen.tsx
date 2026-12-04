@@ -86,6 +86,7 @@ const MapScreen: React.FC = () => {
   const [selectedHospital, setSelectedHospital] = useState<Hospital | null>(null);
   const [radarScope, setRadarScope] = useState<RadarScope>('LOCAL');
   const [isScanningOsm, setIsScanningOsm] = useState<boolean>(false);
+  const [showSearchPanel, setShowSearchPanel] = useState<boolean>(false);
 
   // ── Precision Selectors ────────────────────────────────────
   const userLocation = useLocationStore(selectUserLocation);
@@ -98,7 +99,8 @@ const MapScreen: React.FC = () => {
   const themeMode = useAppStore((s) => s.themeMode);
   const setNearbyHospitals = useAppStore((s) => s.setNearbyHospitals);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
-  const { isLandscape } = useResponsiveLayout();
+  const { isLandscape, width } = useResponsiveLayout();
+  const landscapeDockWidth = Math.min(315, Math.max(245, Math.round(width * 0.42)));
 
   // ── RxJS Reactive Search & Filter Pipeline (M3) ───────────
   const { filteredAmbulances, filteredHospitals } = useReactiveFacilitySearch(250);
@@ -369,16 +371,103 @@ const MapScreen: React.FC = () => {
     [activeHospital?.id, filteredHospitals, handleHospitalPress, themeMode]
   );
 
+  const scopeChipsContent = (
+    <>
+      <TouchableOpacity
+        style={[
+          styles.scopeChip,
+          { backgroundColor: colors.inputBg, borderColor: colors.border },
+          radarScope === 'LOCAL' && {
+            backgroundColor: colors.secondary,
+            borderColor: colors.secondary,
+          },
+        ]}
+        onPress={() => handleSelectScope('LOCAL')}
+      >
+        <Text
+          style={[
+            styles.scopeChipText,
+            { color: radarScope === 'LOCAL' ? '#FFFFFF' : colors.textPrimary },
+          ]}
+        >
+          📍 Sekitar Saya
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.scopeChip,
+          { backgroundColor: colors.inputBg, borderColor: colors.border },
+          radarScope === 'UMM' && {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+          },
+        ]}
+        onPress={() => handleSelectScope('UMM')}
+      >
+        <Text
+          style={[
+            styles.scopeChipText,
+            { color: radarScope === 'UMM' ? '#FFFFFF' : colors.textPrimary },
+          ]}
+        >
+          🏥 RS UMM Malang
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.scopeChip,
+          { backgroundColor: colors.inputBg, borderColor: colors.border },
+          radarScope === 'INDONESIA' && {
+            backgroundColor: colors.primary,
+            borderColor: colors.primary,
+          },
+        ]}
+        onPress={() => handleSelectScope('INDONESIA')}
+      >
+        <Text
+          style={[
+            styles.scopeChipText,
+            { color: radarScope === 'INDONESIA' ? '#FFFFFF' : colors.textPrimary },
+          ]}
+        >
+          🇮🇩 Se-Indonesia ({filteredHospitals.length})
+        </Text>
+      </TouchableOpacity>
+
+      <TouchableOpacity
+        style={[
+          styles.scopeChip,
+          {
+            backgroundColor: themeMode === 'dark' ? '#143823' : '#DCFCE7',
+            borderColor: colors.success,
+          },
+        ]}
+        onPress={handleScanLiveOsm}
+        disabled={isScanningOsm}
+      >
+        <Text style={[styles.scopeChipText, { color: colors.success }]}>
+          {isScanningOsm ? '⏳ Memindai...' : '🔄 Pindai RS'}
+        </Text>
+      </TouchableOpacity>
+    </>
+  );
+
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+    <SafeAreaView
+      edges={['top', 'left', 'right']}
+      style={[styles.container, { backgroundColor: colors.background }]}
+    >
       <KeyboardAvoidingView
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-      {/* ── Header ── */}
+      {/* ── Header (Ramping di Landscape agar peta maksimal) ── */}
       <View
         style={[
           styles.header,
+          isLandscape && styles.headerLandscape,
           { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
           isPanicActive && {
             backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF1F2',
@@ -387,14 +476,23 @@ const MapScreen: React.FC = () => {
         ]}
       >
         <View style={styles.headerLeft}>
-          <Text style={[styles.headerTitle, { color: colors.textPrimary }]}>
+          <Text
+            style={[
+              styles.headerTitle,
+              isLandscape && styles.headerTitleLandscape,
+              { color: colors.textPrimary },
+            ]}
+            numberOfLines={1}
+          >
             {isPanicActive ? '🚨 MODE DARURAT' : '📡 Radar Rumah Sakit Indonesia'}
           </Text>
-          <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
-            {isTracking
-              ? `${filteredHospitals.length} RS terdeteksi • Radius geofence 5 km`
-              : 'Memulai layanan lokasi GPS...'}
-          </Text>
+          {!isLandscape && (
+            <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
+              {isTracking
+                ? `${filteredHospitals.length} RS terdeteksi • Radius geofence 5 km`
+                : 'Memulai layanan lokasi GPS...'}
+            </Text>
+          )}
         </View>
 
         <View style={styles.headerRight}>
@@ -429,105 +527,55 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {/* ── Milestone 3 + Radar Scope Controls ── */}
-      <View
-        style={[
-          styles.m3ControlDock,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
-        ]}
-      >
-        <RealtimeStatusBanner compact />
-        <FacilitySearchPanel
-          showResultsList={false}
-          onSelectHospital={focusOnHospital}
-        />
-
-        {/* Bar Cakupan Radar (Sekitar / RS UMM / Seluruh Indonesia / Pindai Live) */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.scopeRow}
+      {/* ── Portrait Compact Top Dock (di Landscape pindah ke Side Panel agar Peta 100% penuh) ── */}
+      {!isLandscape && (
+        <View
+          style={[
+            styles.m3ControlDock,
+            { backgroundColor: colors.headerBg, borderBottomColor: colors.border },
+          ]}
         >
-          <TouchableOpacity
-            style={[
-              styles.scopeChip,
-              { backgroundColor: colors.inputBg, borderColor: colors.border },
-              radarScope === 'LOCAL' && {
-                backgroundColor: colors.secondary,
-                borderColor: colors.secondary,
-              },
-            ]}
-            onPress={() => handleSelectScope('LOCAL')}
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.scopeRow}
           >
-            <Text
+            <TouchableOpacity
               style={[
-                styles.scopeChipText,
-                { color: radarScope === 'LOCAL' ? '#FFFFFF' : colors.textPrimary },
+                styles.scopeChip,
+                {
+                  backgroundColor: showSearchPanel ? colors.primary : colors.inputBg,
+                  borderColor: showSearchPanel ? colors.primary : colors.border,
+                },
               ]}
+              onPress={() => setShowSearchPanel((prev) => !prev)}
             >
-              📍 Sekitar Saya
-            </Text>
-          </TouchableOpacity>
+              <Text
+                style={[
+                  styles.scopeChipText,
+                  { color: showSearchPanel ? '#FFFFFF' : colors.textPrimary },
+                ]}
+              >
+                {showSearchPanel ? '✕ Tutup Cari' : '🔍 Cari & Status'}
+              </Text>
+            </TouchableOpacity>
+            {scopeChipsContent}
+          </ScrollView>
 
-          <TouchableOpacity
-            style={[
-              styles.scopeChip,
-              { backgroundColor: colors.inputBg, borderColor: colors.border },
-              radarScope === 'UMM' && {
-                backgroundColor: colors.primary,
-                borderColor: colors.primary,
-              },
-            ]}
-            onPress={() => handleSelectScope('UMM')}
-          >
-            <Text
-              style={[
-                styles.scopeChipText,
-                { color: radarScope === 'UMM' ? '#FFFFFF' : colors.textPrimary },
-              ]}
-            >
-              🏥 RS UMM Malang
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.scopeChip,
-              { backgroundColor: colors.inputBg, borderColor: colors.border },
-              radarScope === 'INDONESIA' && {
-                backgroundColor: colors.primary,
-                borderColor: colors.primary,
-              },
-            ]}
-            onPress={() => handleSelectScope('INDONESIA')}
-          >
-            <Text
-              style={[
-                styles.scopeChipText,
-                { color: radarScope === 'INDONESIA' ? '#FFFFFF' : colors.textPrimary },
-              ]}
-            >
-              🇮🇩 Se-Indonesia ({filteredHospitals.length})
-            </Text>
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            style={[
-              styles.scopeChip,
-              {
-                backgroundColor: themeMode === 'dark' ? '#143823' : '#DCFCE7',
-                borderColor: colors.success,
-              },
-            ]}
-            onPress={handleScanLiveOsm}
-            disabled={isScanningOsm}
-          >
-            <Text style={[styles.scopeChipText, { color: colors.success }]}>
-              {isScanningOsm ? '⏳ Memindai...' : '🔄 Pindai RS Sekitar'}
-            </Text>
-          </TouchableOpacity>
-        </ScrollView>
-      </View>
+          {showSearchPanel && (
+            <View style={styles.expandedSearchPanel}>
+              <RealtimeStatusBanner compact />
+              <FacilitySearchPanel
+                showResultsList={false}
+                onSelectHospital={(hosp) => {
+                  focusOnHospital(hosp);
+                  setShowSearchPanel(false);
+                }}
+              />
+            </View>
+          )}
+        </View>
+      )}
 
       {/* ── Split Container Responsif (Column di Portrait, Side-by-Side di Landscape) ── */}
       <View style={[styles.mapDockContainer, isLandscape && styles.mapDockContainerLandscape]}>
@@ -676,7 +724,7 @@ const MapScreen: React.FC = () => {
       <View
         style={[
           styles.bottomDock,
-          isLandscape && styles.bottomDockLandscape,
+          isLandscape && [styles.bottomDockLandscape, { width: landscapeDockWidth }],
           {
             backgroundColor: colors.surface,
             borderTopColor: colors.border,
@@ -684,78 +732,103 @@ const MapScreen: React.FC = () => {
           },
         ]}
       >
-        {/* Kartu RS Terpilih / Terdekat */}
-        {activeHospital && (
-          <View
-            style={[
-              styles.dockHospitalCard,
-              {
-                backgroundColor: colors.surfaceCard,
-                borderColor: colors.border,
-                borderLeftColor: colors.secondary,
-              },
-            ]}
-          >
-            <View style={styles.dockHeaderRow}>
-              <Text style={[styles.dockLabel, { color: colors.secondary }]} numberOfLines={1}>
-                {activeHospital.isInsideGeofence ? '🔴 ' : ''}🏥{' '}
-                {selectedHospital ? 'RS TERPILIH' : 'RS TERDEKAT'} •{' '}
-                {activeHospital.city ?? 'Indonesia'}
-              </Text>
-              <Text style={[styles.dockDistance, { color: colors.primary }]}>
-                {formatDistance(activeHospital.distanceKm)}
-              </Text>
+        <ScrollView
+          style={isLandscape ? styles.landscapeDockScroll : styles.portraitDockScroll}
+          contentContainerStyle={isLandscape ? styles.landscapeDockScrollContent : styles.portraitDockWrap}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
+          {/* Di Landscape, kontrol Search + Status + Scope ditaruh di Side Panel ini agar Peta tampil penuh */}
+          {isLandscape && (
+            <View style={styles.landscapeControlsBlock}>
+              <ScrollView
+                horizontal
+                showsHorizontalScrollIndicator={false}
+                contentContainerStyle={styles.scopeRow}
+              >
+                {scopeChipsContent}
+              </ScrollView>
+              <RealtimeStatusBanner compact />
+              <FacilitySearchPanel
+                showResultsList={false}
+                onSelectHospital={focusOnHospital}
+              />
             </View>
+          )}
 
-            <Text
-              style={[styles.dockHospitalName, { color: colors.textPrimary }]}
-              numberOfLines={1}
+          {/* Kartu RS Terpilih / Terdekat */}
+          {activeHospital && (
+            <View
+              style={[
+                styles.dockHospitalCard,
+                {
+                  backgroundColor: colors.surfaceCard,
+                  borderColor: colors.border,
+                  borderLeftColor: colors.secondary,
+                },
+              ]}
             >
-              {activeHospital.name}
-            </Text>
-
-            <View style={styles.dockMetaActions}>
-              <View style={styles.dockBadges}>
-                <Text style={[styles.dockDetail, { color: colors.textSecondary }]}>
-                  🛏 {activeHospital.availableBeds} bed
+              <View style={styles.dockHeaderRow}>
+                <Text style={[styles.dockLabel, { color: colors.secondary }]} numberOfLines={1}>
+                  {activeHospital.isInsideGeofence ? '🔴 ' : ''}🏥{' '}
+                  {selectedHospital ? 'RS TERPILIH' : 'RS TERDEKAT'} •{' '}
+                  {activeHospital.city ?? 'Indonesia'}
                 </Text>
-                {activeHospital.hasICU && (
-                  <View style={[styles.miniBadge, { backgroundColor: colors.primary }]}>
-                    <Text style={styles.miniBadgeText}>ICU</Text>
-                  </View>
-                )}
-                {activeHospital.hasTraumaCenter && (
-                  <View style={[styles.miniBadge, { backgroundColor: colors.accent }]}>
-                    <Text style={styles.miniBadgeText}>Trauma</Text>
-                  </View>
-                )}
+                <Text style={[styles.dockDistance, { color: colors.primary }]}>
+                  {formatDistance(activeHospital.distanceKm)}
+                </Text>
               </View>
 
-              <View style={styles.dockButtons}>
-                <TouchableOpacity
-                  style={[styles.dockActionBtn, { backgroundColor: colors.inputBg }]}
-                  onPress={() => focusOnHospital(activeHospital)}
-                >
-                  <Text style={[styles.dockActionText, { color: colors.textPrimary }]}>
-                    🎯 Fokus
+              <Text
+                style={[styles.dockHospitalName, { color: colors.textPrimary }]}
+                numberOfLines={1}
+              >
+                {activeHospital.name}
+              </Text>
+
+              <View style={styles.dockMetaActions}>
+                <View style={styles.dockBadges}>
+                  <Text style={[styles.dockDetail, { color: colors.textSecondary }]}>
+                    🛏 {activeHospital.availableBeds} bed
                   </Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  style={[styles.dockActionBtn, { backgroundColor: colors.success }]}
-                  onPress={() =>
-                    Linking.openURL(`tel:${activeHospital.emergencyPhone}`).catch(
-                      () => {}
-                    )
-                  }
-                >
-                  <Text style={[styles.dockActionText, { color: '#FFFFFF' }]}>
-                    📞 IGD
-                  </Text>
-                </TouchableOpacity>
+                  {activeHospital.hasICU && (
+                    <View style={[styles.miniBadge, { backgroundColor: colors.primary }]}>
+                      <Text style={styles.miniBadgeText}>ICU</Text>
+                    </View>
+                  )}
+                  {activeHospital.hasTraumaCenter && (
+                    <View style={[styles.miniBadge, { backgroundColor: colors.accent }]}>
+                      <Text style={styles.miniBadgeText}>Trauma</Text>
+                    </View>
+                  )}
+                </View>
+
+                <View style={styles.dockButtons}>
+                  <TouchableOpacity
+                    style={[styles.dockActionBtn, { backgroundColor: colors.inputBg }]}
+                    onPress={() => focusOnHospital(activeHospital)}
+                  >
+                    <Text style={[styles.dockActionText, { color: colors.textPrimary }]}>
+                      🎯 Fokus
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.dockActionBtn, { backgroundColor: colors.success }]}
+                    onPress={() =>
+                      Linking.openURL(`tel:${activeHospital.emergencyPhone}`).catch(
+                        () => {}
+                      )
+                    }
+                  >
+                    <Text style={[styles.dockActionText, { color: '#FFFFFF' }]}>
+                      📞 IGD
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
-          </View>
-        )}
+          )}
+        </ScrollView>
 
         {/* Baris Bawah: Strip Ambulans Terdekat (kiri) + Panic Button (kanan) */}
         <View style={styles.dockFooterRow}>
@@ -830,12 +903,18 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderBottomWidth: 1,
   },
+  headerLandscape: {
+    paddingVertical: 5,
+  },
   headerLeft: {
     flex: 1,
   },
   headerTitle: {
     fontSize: 16,
     fontWeight: '800',
+  },
+  headerTitleLandscape: {
+    fontSize: 14,
   },
   headerSubtitle: {
     fontSize: 11,
@@ -877,9 +956,28 @@ const styles = StyleSheet.create({
   },
   m3ControlDock: {
     paddingHorizontal: 12,
-    paddingTop: 8,
-    paddingBottom: 8,
+    paddingTop: 6,
+    paddingBottom: 6,
     borderBottomWidth: 1,
+  },
+  expandedSearchPanel: {
+    marginTop: 8,
+  },
+  landscapeDockScroll: {
+    flex: 1,
+  },
+  portraitDockScroll: {
+    flexGrow: 0,
+  },
+  landscapeDockScrollContent: {
+    gap: 8,
+    paddingBottom: 6,
+  },
+  portraitDockWrap: {
+    gap: 8,
+  },
+  landscapeControlsBlock: {
+    gap: 6,
   },
   scopeRow: {
     gap: 8,
