@@ -19,6 +19,7 @@ import {
   Platform,
   Vibration,
   Linking,
+  KeyboardAvoidingView,
 } from 'react-native';
 import MapView, { Circle, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -49,6 +50,11 @@ import UserLocationMarker from '../components/map/UserLocationMarker';
 import { MedicalVaultModal } from '../components/medical/MedicalVaultModal';
 import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanner';
 import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
+import {
+  AnimatedPressableScale,
+  AnimatedRadarDot,
+} from '../components/ui/AnimatedInteractions';
 
 import { AmbulanceUnit, Hospital } from '../types';
 import {
@@ -92,6 +98,7 @@ const MapScreen: React.FC = () => {
   const themeMode = useAppStore((s) => s.themeMode);
   const setNearbyHospitals = useAppStore((s) => s.setNearbyHospitals);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const { isLandscape } = useResponsiveLayout();
 
   // ── RxJS Reactive Search & Filter Pipeline (M3) ───────────
   const { filteredAmbulances, filteredHospitals } = useReactiveFacilitySearch(250);
@@ -364,6 +371,10 @@ const MapScreen: React.FC = () => {
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
+      <KeyboardAvoidingView
+        style={styles.container}
+        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      >
       {/* ── Header ── */}
       <View
         style={[
@@ -403,11 +414,8 @@ const MapScreen: React.FC = () => {
               Medis
             </Text>
           </TouchableOpacity>
-          <View
-            style={[
-              styles.trackingDot,
-              { backgroundColor: isTracking ? colors.success : colors.textDisabled },
-            ]}
+          <AnimatedRadarDot
+            color={isTracking ? colors.success : colors.textDisabled}
           />
         </View>
       </View>
@@ -521,6 +529,8 @@ const MapScreen: React.FC = () => {
         </ScrollView>
       </View>
 
+      {/* ── Split Container Responsif (Column di Portrait, Side-by-Side di Landscape) ── */}
+      <View style={[styles.mapDockContainer, isLandscape && styles.mapDockContainerLandscape]}>
       {/* ── Peta Interaktif ── */}
       {Platform.OS === 'web' ? (
         <View style={[styles.webMapContainer, { backgroundColor: colors.background }]}>
@@ -662,13 +672,15 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {/* ── NON-OVERLAPPING BOTTOM RADAR DOCK ── */}
+      {/* ── NON-OVERLAPPING BOTTOM / SIDE RADAR DOCK ── */}
       <View
         style={[
           styles.bottomDock,
+          isLandscape && styles.bottomDockLandscape,
           {
             backgroundColor: colors.surface,
             borderTopColor: colors.border,
+            borderLeftColor: colors.border,
           },
         ]}
       >
@@ -772,7 +784,7 @@ const MapScreen: React.FC = () => {
             <View style={styles.dockAmbulanceStrip} />
           )}
 
-          <TouchableOpacity
+          <AnimatedPressableScale
             style={[
               styles.panicButton,
               {
@@ -781,7 +793,7 @@ const MapScreen: React.FC = () => {
               },
             ]}
             onPress={handlePanicPress}
-            activeOpacity={0.8}
+            scaleTo={0.92}
             accessibilityLabel={
               isPanicActive ? 'Nonaktifkan mode darurat' : 'Aktifkan mode darurat'
             }
@@ -791,8 +803,9 @@ const MapScreen: React.FC = () => {
             <Text style={styles.panicButtonText}>
               {isPanicActive ? 'BATALKAN' : 'PANIC SOS'}
             </Text>
-          </TouchableOpacity>
+          </AnimatedPressableScale>
         </View>
+      </View>
       </View>
 
       {/* ── Milestone 2: Medical Vault Modal ── */}
@@ -800,6 +813,7 @@ const MapScreen: React.FC = () => {
         visible={vaultVisible}
         onClose={() => setVaultVisible(false)}
       />
+      </KeyboardAvoidingView>
     </SafeAreaView>
   );
 };
@@ -983,13 +997,26 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  // Non-overlapping Bottom Radar Dock
+  // Non-overlapping Bottom / Side Radar Dock
+  mapDockContainer: {
+    flex: 1,
+    flexDirection: 'column',
+  },
+  mapDockContainerLandscape: {
+    flexDirection: 'row',
+  },
   bottomDock: {
     borderTopWidth: 1,
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 10,
     gap: 8,
+  },
+  bottomDockLandscape: {
+    width: 320,
+    borderTopWidth: 0,
+    borderLeftWidth: 1,
+    justifyContent: 'space-between',
   },
   dockHospitalCard: {
     borderWidth: 1,

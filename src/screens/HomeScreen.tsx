@@ -26,6 +26,14 @@ import { RealtimeStatusBanner } from '../components/realtime/RealtimeStatusBanne
 import { FacilitySearchPanel } from '../components/realtime/FacilitySearchPanel';
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
 import { buildSafeSosMedicalSummary } from '../services/supabaseClient';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
+import {
+  AnimatedPressableScale,
+  AnimatedRadarDot,
+  FadeInCard,
+  ReanimatedPanicPulse,
+} from '../components/ui/AnimatedInteractions';
+import { FacilityCardSkeleton } from '../components/ui/SkeletonLoader';
 
 interface HomeScreenProps {
   onNavigateToMap: () => void;
@@ -56,7 +64,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const isSirenActive = useAppStore((s) => s.isSirenActive);
   const toggleSiren = useAppStore((s) => s.toggleSiren);
 
+  const {
+    isLandscape,
+    menuCardWidth,
+    horizontalPadding,
+    panicButtonSize,
+  } = useResponsiveLayout();
+
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const isInitialRadarLoading = !nearestAmbulance && !nearestHospital;
 
   // Toggle Sinyal Sirene / Getar SOS Lapangan
   const handleToggleSiren = () => {
@@ -193,7 +209,15 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         </View>
       </View>
 
-      <ScrollView style={styles.scrollView} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        style={styles.scrollView}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: horizontalPadding },
+        ]}
+        showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* ── STATUS LOKASI GPS ── */}
         <View style={[styles.locationBar, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
           <Text style={styles.locationIcon}>📍</Text>
@@ -205,49 +229,64 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 : 'Menghubungkan sinyal GPS satelit...'}
             </Text>
           </View>
-          <View style={styles.livePulse} />
+          <AnimatedRadarDot color="#22C55E" />
         </View>
 
         {/* ── STATUS REAL-TIME PIPELINE & OFFLINE FALLBACK (M3) ── */}
         <RealtimeStatusBanner />
 
-        {/* ── HERO BANNER: ONE-TAP PANIC BUTTON ── */}
+        {/* ── HERO BANNER: ONE-TAP PANIC BUTTON (Responsive Landscape/Portrait) ── */}
         <View style={[
           styles.panicHeroCard,
+          isLandscape && styles.panicHeroCardLandscape,
           { backgroundColor: colors.surfaceCard, borderColor: isPanicActive ? colors.primary : colors.border },
           isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF1F2' }
         ]}>
-          <View style={styles.panicHeroContent}>
-            <Text style={[styles.panicHeroTitle, { color: colors.primary }]}>
+          <View style={[styles.panicHeroContent, isLandscape && styles.panicHeroContentLandscape]}>
+            <Text style={[styles.panicHeroTitle, { color: colors.primary }, isLandscape && styles.textLeft]}>
               {isPanicActive ? '🚨 DARURAT AKTIF' : 'Bantuan Medis Darurat'}
             </Text>
-            <Text style={[styles.panicHeroDesc, { color: colors.textSecondary }]}>
+            <Text style={[styles.panicHeroDesc, { color: colors.textSecondary }, isLandscape && styles.textLeft]}>
               {isPanicActive
                 ? 'Sinyal darurat disiarkan ke ambulans & faskes terdekat.'
                 : 'Tekan tombol jika Anda atau orang sekitar butuh pertolongan medis segera.'}
             </Text>
           </View>
 
-          <TouchableOpacity
-            style={[styles.bigPanicButton, isPanicActive && styles.bigPanicButtonActive]}
-            onPress={handlePanicPress}
-            activeOpacity={0.85}
+          <ReanimatedPanicPulse
+            active={isPanicActive}
+            color={isPanicActive ? '#16A34A' : '#E53935'}
+            size={panicButtonSize}
           >
-            <Text style={styles.bigPanicIcon}>{isPanicActive ? '🛡️' : '🆘'}</Text>
-            <Text style={styles.bigPanicText}>
-              {isPanicActive ? 'BATALKAN\nSTATUS' : 'TEKAN UNTUK\nDARURAT'}
-            </Text>
-          </TouchableOpacity>
+            <AnimatedPressableScale
+              style={[
+                styles.bigPanicButton,
+                {
+                  width: panicButtonSize,
+                  height: panicButtonSize,
+                  borderRadius: panicButtonSize / 2,
+                },
+                isPanicActive && styles.bigPanicButtonActive,
+              ]}
+              onPress={handlePanicPress}
+              scaleTo={0.93}
+              accessibilityLabel="Tombol Darurat SOS"
+            >
+              <Text style={styles.bigPanicIcon}>{isPanicActive ? '🛡️' : '🆘'}</Text>
+              <Text style={styles.bigPanicText}>
+                {isPanicActive ? 'BATALKAN\nSTATUS' : 'TEKAN UNTUK\nDARURAT'}
+              </Text>
+            </AnimatedPressableScale>
+          </ReanimatedPanicPulse>
         </View>
 
-        {/* ── SHORTCUT MENU CEPAT (GRID KELAS PRODUKSI) ── */}
+        {/* ── SHORTCUT MENU CEPAT (RESPONSIVE 2x2 PORTRAIT / 4x1 LANDSCAPE) ── */}
         <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Layanan Cepat Tanggap</Text>
         <View style={styles.menuGrid}>
           {/* Menu 1: Peta Ambulans */}
-          <TouchableOpacity
-            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+          <AnimatedPressableScale
+            style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={onNavigateToMap}
-            activeOpacity={0.8}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE' }]}>
               <Text style={styles.menuIcon}>🗺️</Text>
@@ -255,13 +294,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Radar Faskes</Text>
             <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>Lihat peta ambulans & RS terdekat</Text>
             <Text style={[styles.menuActionTag, { color: colors.primary }]}>Buka Peta →</Text>
-          </TouchableOpacity>
+          </AnimatedPressableScale>
 
           {/* Menu 2: Paspor Medis */}
-          <TouchableOpacity
-            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+          <AnimatedPressableScale
+            style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={() => setVaultModalVisible(true)}
-            activeOpacity={0.8}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD' }]}>
               <Text style={styles.menuIcon}>🔒</Text>
@@ -269,13 +307,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Paspor Medis</Text>
             <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>Rekam medis terenkripsi & BPJS</Text>
             <Text style={[styles.menuActionTag, { color: colors.secondary }]}>Kelola Data →</Text>
-          </TouchableOpacity>
+          </AnimatedPressableScale>
 
           {/* Menu 3: Kontak Darurat */}
-          <TouchableOpacity
-            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+          <AnimatedPressableScale
+            style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={() => setVaultModalVisible(true)}
-            activeOpacity={0.8}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#143823' : '#E8F5E9' }]}>
               <Text style={styles.menuIcon}>📞</Text>
@@ -285,13 +322,12 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               {emergencyContacts.length > 0 ? `${emergencyContacts.length} kontak siap panggil` : 'Siapkan kontak keluarga'}
             </Text>
             <Text style={[styles.menuActionTag, { color: colors.success }]}>Lihat Kontak →</Text>
-          </TouchableOpacity>
+          </AnimatedPressableScale>
 
           {/* Menu 4: Panduan P3K */}
-          <TouchableOpacity
-            style={[styles.menuCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
+          <AnimatedPressableScale
+            style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={onNavigateToFirstAid}
-            activeOpacity={0.8}
           >
             <View style={[styles.menuIconCircle, { backgroundColor: themeMode === 'dark' ? '#3D280E' : '#FFF3E0' }]}>
               <Text style={styles.menuIcon}>🩹</Text>
@@ -299,7 +335,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             <Text style={[styles.menuTitle, { color: colors.textPrimary }]}>Panduan P3K</Text>
             <Text style={[styles.menuSubtitle, { color: colors.textSecondary }]}>Instruksi CPR, luka, & pingsan</Text>
             <Text style={[styles.menuActionTag, { color: colors.accent }]}>Baca Panduan →</Text>
-          </TouchableOpacity>
+          </AnimatedPressableScale>
         </View>
 
         {/* ── HIGHLIGHT FASILITAS TERDEKAT SECARA REAL-TIME ── */}
@@ -315,6 +351,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           showResultsList={true}
           onSelectFacility={onNavigateToMap}
         />
+
+        {/* Skeleton Loader saat GPS / Stream Awal belum tersedia */}
+        {isInitialRadarLoading && <FacilityCardSkeleton count={2} />}
 
         {/* Card Ambulans Terdekat */}
         {nearestAmbulance ? (
@@ -379,27 +418,27 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         {/* ── CALL CENTER NASIONAL SATU KETUKAN ── */}
         <Text style={[styles.sectionHeading, { color: colors.textPrimary, marginTop: 24 }]}>Panggilan Darurat Langsung</Text>
         <View style={styles.quickDialRow}>
-          <TouchableOpacity
+          <AnimatedPressableScale
             style={[styles.dialChip, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={() => callEmergency(EMERGENCY_NUMBERS.AMBULANCE, 'Ambulans 119')}
           >
             <Text style={[styles.dialNumber, { color: colors.primary }]}>119</Text>
             <Text style={[styles.dialLabel, { color: colors.textSecondary }]}>Ambulans Medis</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedPressableScale>
+          <AnimatedPressableScale
             style={[styles.dialChip, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={() => callEmergency(EMERGENCY_NUMBERS.POLICE, 'Polisi 110')}
           >
             <Text style={[styles.dialNumber, { color: colors.primary }]}>110</Text>
             <Text style={[styles.dialLabel, { color: colors.textSecondary }]}>Polisi / Laka</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
+          </AnimatedPressableScale>
+          <AnimatedPressableScale
             style={[styles.dialChip, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={() => callEmergency(EMERGENCY_NUMBERS.BASARNAS, 'Basarnas 115')}
           >
             <Text style={[styles.dialNumber, { color: colors.primary }]}>115</Text>
             <Text style={[styles.dialLabel, { color: colors.textSecondary }]}>SAR Evakuasi</Text>
-          </TouchableOpacity>
+          </AnimatedPressableScale>
         </View>
       </ScrollView>
 
@@ -533,9 +572,25 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.1,
     shadowRadius: 10,
   },
+  panicHeroCardLandscape: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 14,
+    paddingHorizontal: 22,
+    gap: 16,
+  },
   panicHeroContent: {
     alignItems: 'center',
     marginBottom: 16,
+  },
+  panicHeroContentLandscape: {
+    flex: 1,
+    alignItems: 'flex-start',
+    marginBottom: 0,
+  },
+  textLeft: {
+    textAlign: 'left',
+    paddingHorizontal: 0,
   },
   panicHeroTitle: {
     fontSize: 18,

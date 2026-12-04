@@ -31,6 +31,10 @@ jest.mock('react-native', () => ({
   TextInput: 'TextInput',
   Image: 'Image',
   ActivityIndicator: 'ActivityIndicator',
+  Pressable: 'Pressable',
+  KeyboardAvoidingView: 'KeyboardAvoidingView',
+  SafeAreaView: 'SafeAreaView',
+  useWindowDimensions: jest.fn(() => ({ width: 390, height: 844, scale: 3, fontScale: 1 })),
   Vibration: {
     vibrate: jest.fn(),
     cancel: jest.fn(),
@@ -40,6 +44,45 @@ jest.mock('react-native', () => ({
     addEventListener: jest.fn(() => ({ remove: jest.fn() })),
   },
 }));
+
+// Mock react-native-safe-area-context
+jest.mock('react-native-safe-area-context', () => ({
+  SafeAreaProvider: 'SafeAreaProvider',
+  SafeAreaView: 'SafeAreaView',
+  useSafeAreaInsets: jest.fn(() => ({ top: 24, bottom: 16, left: 0, right: 0 })),
+}));
+
+// Mock react-native-reanimated untuk environment Node/Jest
+jest.mock('react-native-reanimated', () => {
+  const mockEasing = {
+    inOut: jest.fn(() => jest.fn()),
+    out: jest.fn(() => jest.fn()),
+    in: jest.fn(() => jest.fn()),
+    ease: jest.fn(),
+  };
+  const mockFadeChain = {
+    delay: jest.fn(() => mockFadeChain),
+    duration: jest.fn(() => mockFadeChain),
+  };
+  return {
+    __esModule: true,
+    default: {
+      View: 'AnimatedView',
+      Text: 'AnimatedText',
+      createAnimatedComponent: jest.fn((c) => c),
+    },
+    View: 'AnimatedView',
+    Easing: mockEasing,
+    FadeInDown: mockFadeChain,
+    FadeIn: mockFadeChain,
+    useSharedValue: jest.fn((initial) => ({ value: initial })),
+    useAnimatedStyle: jest.fn((fn) => fn()),
+    withSpring: jest.fn((val) => val),
+    withTiming: jest.fn((val) => val),
+    withRepeat: jest.fn((val) => val),
+    withSequence: jest.fn((...vals) => vals[vals.length - 1]),
+  };
+});
 
 // Mock expo-secure-store
 const mockSecureStoreMemory = new Map();

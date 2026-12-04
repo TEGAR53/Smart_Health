@@ -88,6 +88,14 @@ Precision Selector → UI Re-render (hanya komponen yang subscribe)
 
 ---
 
+### Milestone 4 — Advanced UI Polish, Animations & Responsiveness (Pertemuan 12)
+**Sub-CPMK 10**: Merancang antarmuka mobile yang responsif, inklusif, dan berkinerja tinggi.
+- [x] **Flexbox Responsif & Rotasi Layar**: Custom hook `useResponsiveLayout` berbasis `useWindowDimensions` (`src/hooks/useResponsiveLayout.ts`) untuk beradaptasi otomatis antara mode Portrait, Landscape (split-view radar & grid 4 kolom), dan layar Tablet/Web.
+- [x] **Animasi & Mikro-Interaksi (`react-native-reanimated`)**: Implementasi `AnimatedPressableScale`, `ReanimatedPanicPulse`, `AnimatedRadarDot`, dan `FadeInCard` (`src/components/ui/AnimatedInteractions.tsx`) di UI thread menggunakan `useSharedValue`, `useAnimatedStyle`, `withSpring`, `withTiming`, dan `withRepeat`.
+- [x] **SafeAreaProvider, KeyboardAvoidingView & Skeleton Loaders**: Pengelolaan inset aman (`SafeAreaProvider` + `useSafeAreaInsets`), proteksi input dari keyboard (`KeyboardAvoidingView` pada form `MedicalVaultModal` dan `MapScreen`), serta `SkeletonLoader` beranimasi (`src/components/ui/SkeletonLoader.tsx`) saat memuat data awal.
+
+---
+
 ## ⚙️ Panduan Instalasi & Menjalankan
 
 ### Prasyarat

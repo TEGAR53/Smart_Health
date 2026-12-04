@@ -15,6 +15,8 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { LIGHT_THEME, DARK_THEME } from '../constants';
 import { useAppStore } from '../store/locationStore';
+import { useResponsiveLayout } from '../hooks/useResponsiveLayout';
+import { AnimatedPressableScale, FadeInCard } from '../components/ui/AnimatedInteractions';
 
 interface FirstAidGuide {
   id: string;
@@ -94,10 +96,11 @@ export const FirstAidScreen: React.FC = () => {
 
   const themeMode = useAppStore((s) => s.themeMode);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const { isLandscape, horizontalPadding } = useResponsiveLayout();
 
   return (
     <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
+      <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border, paddingHorizontal: horizontalPadding }]}>
         <Text style={[styles.title, { color: colors.textPrimary }]}>🩹 Panduan Pertolongan Pertama (P3K)</Text>
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Instruksi medis darurat saat menunggu ambulans tiba</Text>
       </View>
@@ -107,12 +110,12 @@ export const FirstAidScreen: React.FC = () => {
         horizontal
         showsHorizontalScrollIndicator={false}
         style={[styles.chipRow, { backgroundColor: colors.headerBg }]}
-        contentContainerStyle={styles.chipContent}
+        contentContainerStyle={[styles.chipContent, { paddingHorizontal: horizontalPadding }]}
       >
         {FIRST_AID_DATA.map((item) => {
           const isActive = selectedGuide.id === item.id;
           return (
-            <TouchableOpacity
+            <AnimatedPressableScale
               key={item.id}
               style={[
                 styles.chip,
@@ -129,13 +132,16 @@ export const FirstAidScreen: React.FC = () => {
               ]}>
                 {item.title.split(' ')[0]} {item.title.split(' ')[1] || ''}
               </Text>
-            </TouchableOpacity>
+            </AnimatedPressableScale>
           );
         })}
       </ScrollView>
 
       {/* Guide Detail Card */}
-      <ScrollView style={styles.detailScroll} contentContainerStyle={styles.detailContent}>
+      <ScrollView
+        style={styles.detailScroll}
+        contentContainerStyle={[styles.detailContent, { paddingHorizontal: horizontalPadding }]}
+      >
         <View style={[styles.cardHeader, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
           <View style={[styles.cardIconBox, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE' }]}>
             <Text style={styles.cardIcon}>{selectedGuide.icon}</Text>
@@ -163,19 +169,26 @@ export const FirstAidScreen: React.FC = () => {
           </Text>
         </View>
 
-        {/* Steps */}
+        {/* Steps (1 kolom di Portrait, 2 kolom responsif di Landscape/Tablet) */}
         <Text style={[styles.stepsHeading, { color: colors.textPrimary }]}>Langkah Penanganan Lapangan:</Text>
-        {selectedGuide.steps.map((step, idx) => (
-          <View
-            key={idx}
-            style={[styles.stepItem, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
-          >
-            <View style={[styles.stepNumberBadge, { backgroundColor: colors.primary }]}>
-              <Text style={styles.stepNumberText}>{idx + 1}</Text>
-            </View>
-            <Text style={[styles.stepDesc, { color: colors.textPrimary }]}>{step}</Text>
-          </View>
-        ))}
+        <View style={isLandscape ? styles.stepsGridLandscape : undefined}>
+          {selectedGuide.steps.map((step, idx) => (
+            <FadeInCard
+              key={`${selectedGuide.id}-step-${idx}`}
+              delayIndex={idx}
+              style={[
+                styles.stepItem,
+                isLandscape && styles.stepItemLandscape,
+                { backgroundColor: colors.surfaceCard, borderColor: colors.border },
+              ]}
+            >
+              <View style={[styles.stepNumberBadge, { backgroundColor: colors.primary }]}>
+                <Text style={styles.stepNumberText}>{idx + 1}</Text>
+              </View>
+              <Text style={[styles.stepDesc, { color: colors.textPrimary }]}>{step}</Text>
+            </FadeInCard>
+          ))}
+        </View>
       </ScrollView>
     </SafeAreaView>
   );
@@ -290,12 +303,21 @@ const styles = StyleSheet.create({
     fontWeight: '800',
     marginBottom: 14,
   },
+  stepsGridLandscape: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'space-between',
+    gap: 10,
+  },
   stepItem: {
     flexDirection: 'row',
     padding: 14,
     borderRadius: 12,
     marginBottom: 10,
     borderWidth: 1,
+  },
+  stepItemLandscape: {
+    width: '48.8%',
   },
   stepNumberBadge: {
     width: 26,

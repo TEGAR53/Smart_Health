@@ -17,6 +17,8 @@ import {
   Image,
   ActivityIndicator,
   SafeAreaView,
+  KeyboardAvoidingView,
+  Platform,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { useAppStore } from '../../store/locationStore';
@@ -41,6 +43,8 @@ import {
 } from '../../services/supabaseClient';
 import { LIGHT_THEME, DARK_THEME, COLORS } from '../../constants';
 import { BloodType, EmergencyContact, MedicalDocument } from '../../types';
+import { useResponsiveLayout } from '../../hooks/useResponsiveLayout';
+import { MedicalVaultSkeleton } from '../ui/SkeletonLoader';
 
 export const CATEGORY_MAP: Record<
   MedicalDocument['category'],
@@ -91,6 +95,7 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const setLastCloudBackupAt = useAppStore((s) => s.setLastCloudBackupAt);
   const themeMode = useAppStore((s) => s.themeMode);
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
+  const { modalMaxHeight, modalWidth } = useResponsiveLayout();
 
   // Form State Cloud Auth Opsional
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
@@ -466,8 +471,21 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
 
   return (
     <Modal visible={visible} animationType="slide" transparent>
-      <View style={styles.modalOverlay}>
-        <View style={[styles.modalContent, { backgroundColor: colors.surface }]}>
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.modalOverlay}
+      >
+        <View
+          style={[
+            styles.modalContent,
+            {
+              backgroundColor: colors.surface,
+              height: modalMaxHeight,
+              width: modalWidth,
+              alignSelf: 'center',
+            },
+          ]}
+        >
           {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View>
@@ -539,7 +557,13 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
           )}
 
           {/* Tab Content */}
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent}>
+          <ScrollView
+            style={styles.body}
+            contentContainerStyle={styles.bodyContent}
+            keyboardShouldPersistTaps="handled"
+          >
+            {loading && <MedicalVaultSkeleton />}
+
             {/* TAB 1: REKAM MEDIS */}
             {activeTab === 'profile' && (
               <View>
@@ -995,7 +1019,7 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             )}
           </ScrollView>
         </View>
-      </View>
+      </KeyboardAvoidingView>
 
       {/* ── FULLSCREEN DOCUMENT IMAGE VIEWER MODAL ── */}
       <Modal visible={previewDoc !== null} transparent animationType="fade">

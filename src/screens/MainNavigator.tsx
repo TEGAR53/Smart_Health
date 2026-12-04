@@ -13,6 +13,7 @@ import {
   TouchableOpacity,
   Platform,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { HomeScreen } from './HomeScreen';
 import MapScreen from './MapScreen';
 import { FirstAidScreen } from './FirstAidScreen';
@@ -41,6 +42,7 @@ export const MainNavigator: React.FC = () => {
   const setEmergencyContacts = useAppStore((s) => s.setEmergencyContacts);
   const setMedicalDocuments = useAppStore((s) => s.setMedicalDocuments);
   const setCloudUser = useAppStore((s) => s.setCloudUser);
+  const insets = useSafeAreaInsets();
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
 
   // Jalankan tracking lokasi & real-time RxJS/WebSocket pipeline di root
@@ -89,10 +91,15 @@ export const MainNavigator: React.FC = () => {
         {activeTab === 'firstAid' && <FirstAidScreen />}
       </View>
 
-      {/* ── MODERN BOTTOM NAVIGATION BAR ── */}
+      {/* ── MODERN BOTTOM NAVIGATION BAR (SafeArea Insets Adaptive) ── */}
       <View style={[
         styles.bottomBar,
-        { backgroundColor: colors.surface, borderTopColor: colors.border },
+        {
+          backgroundColor: colors.surface,
+          borderTopColor: colors.border,
+          paddingBottom: Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 6),
+          height: 58 + Math.max(insets.bottom, Platform.OS === 'ios' ? 14 : 6),
+        },
         isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF8F8', borderTopColor: colors.primary }
       ]}>
         {/* Tab 1: Beranda */}
