@@ -1,9 +1,3 @@
-// ============================================================
-// src/utils/errorHandler.ts
-// Explicit Error Taxonomy & Safe Actionable Error Helpers
-// Milestone 5: Architect's Audit Protocol — Check 1 (Explicit Error Handling)
-// ============================================================
-
 import { Alert, Linking } from 'react-native';
 
 export type AppErrorCategory =
@@ -21,10 +15,6 @@ export interface StructuredAppError {
   actionHint: string;
 }
 
-/**
- * Mengklasifikasikan error mentah menjadi kategori terstruktur agar pesan ke pengguna
- * aman, jelas, dan tidak membocorkan detail internal/stack trace backend.
- */
 export function classifyAppError(error: unknown): StructuredAppError {
   const raw =
     error instanceof Error
@@ -97,17 +87,11 @@ export function classifyAppError(error: unknown): StructuredAppError {
   };
 }
 
-/**
- * Menghasilkan pesan error yang aman dan informatif untuk ditampilkan ke pengguna
- */
 export function formatSafeErrorMessage(error: unknown, featureName: string): string {
   const classified = classifyAppError(error);
   return `${featureName}: ${classified.userMessage} ${classified.actionHint}`;
 }
 
-/**
- * Membuka dialer telepon secara aman dengan explicit error fallback (tanpa silent catch).
- */
 export async function safeOpenEmergencyDialer(
   phoneNumber: string,
   label: string = 'Layanan Darurat'

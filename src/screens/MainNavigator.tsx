@@ -1,10 +1,3 @@
-// ============================================================
-// src/screens/MainNavigator.tsx
-// Kontainer Navigasi Utama Aplikasi Smart Health
-// Bottom Tab Bar: Beranda (Home), Radar Peta (LBS), Brankas Medis, & Panduan P3K
-// Mendukung Dynamic Dark & Light Mode Theme
-// ============================================================
-
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   View,
@@ -56,8 +49,6 @@ export const MainNavigator: React.FC = () => {
   const openVault = useCallback(() => setVaultModalVisible(true), []);
   const closeVault = useCallback(() => setVaultModalVisible(false), []);
 
-  // Jalankan tracking lokasi & real-time RxJS/WebSocket pipeline di root
-  // agar tetap aktif saat berpindah tab maupun masuk background
   useLocationTracking();
   useRealtimePipeline();
 
@@ -65,7 +56,6 @@ export const MainNavigator: React.FC = () => {
     setTrackingMode('NORMAL');
 
     let isMounted = true;
-    // Preload data medis lokal & sesi akun cloud opsional saat boot dengan explicit error catch
     const hydrateOfflineAndAuth = async () => {
       try {
         const [profile, contacts, docs, cloudUser] = await Promise.all([
@@ -98,7 +88,6 @@ export const MainNavigator: React.FC = () => {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
-      {/* ── ACTIVE TAB CONTENT ── */}
       <View style={styles.content}>
         {activeTab === 'home' && (
           <HomeScreen
@@ -111,7 +100,6 @@ export const MainNavigator: React.FC = () => {
         {activeTab === 'firstAid' && <FirstAidScreen />}
       </View>
 
-      {/* ── MODERN BOTTOM NAVIGATION BAR (SafeArea Insets & Landscape Adaptive) ── */}
       <View style={[
         styles.bottomBar,
         {
@@ -123,7 +111,6 @@ export const MainNavigator: React.FC = () => {
         },
         isPanicActive && { backgroundColor: themeMode === 'dark' ? '#3F171A' : '#FFF8F8', borderTopColor: colors.primary }
       ]}>
-        {/* Tab 1: Beranda */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={navigateToHome}
@@ -139,7 +126,6 @@ export const MainNavigator: React.FC = () => {
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 2: Radar Peta (LBS) */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={navigateToMap}
@@ -155,7 +141,6 @@ export const MainNavigator: React.FC = () => {
           </Text>
         </TouchableOpacity>
 
-        {/* Tab 3: Paspor Medis Terenkripsi */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={openVault}
@@ -167,7 +152,6 @@ export const MainNavigator: React.FC = () => {
           <Text style={[styles.tabLabel, { color: colors.textSecondary }]}>Paspor Medis</Text>
         </TouchableOpacity>
 
-        {/* Tab 4: Panduan P3K */}
         <TouchableOpacity
           style={[styles.tabItem, isLandscape && styles.tabItemLandscape]}
           onPress={navigateToFirstAid}
@@ -184,7 +168,6 @@ export const MainNavigator: React.FC = () => {
         </TouchableOpacity>
       </View>
 
-      {/* Modal Paspor Medis */}
       <MedicalVaultModal
         visible={vaultModalVisible}
         onClose={closeVault}

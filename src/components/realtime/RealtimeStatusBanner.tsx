@@ -1,9 +1,3 @@
-// ============================================================
-// src/components/realtime/RealtimeStatusBanner.tsx
-// Indikator Status Real-Time Stream, Background Sync & Offline Fallback
-// Milestone 3: Deliverable #2 & #3
-// ============================================================
-
 import React, { memo, useCallback, useMemo } from 'react';
 import {
   View,

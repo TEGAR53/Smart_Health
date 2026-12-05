@@ -1,12 +1,3 @@
-// ============================================================
-// src/hooks/useResponsiveLayout.ts
-// Custom Hook — Responsive Flexbox & Orientation Engine (useWindowDimensions)
-// Milestone 4: Deliverable #1
-//
-// Menghitung metrik tata letak secara dinamis saat ukuran layar
-// berubah atau perangkat diputar antara Portrait dan Landscape.
-// ============================================================
-
 import { useMemo } from 'react';
 import { useWindowDimensions } from 'react-native';
 
@@ -24,10 +15,6 @@ export interface ResponsiveLayoutMetrics {
   panicButtonSize: number;
 }
 
-/**
- * Fungsi murni untuk menghitung metrik layout responsif berdasarkan dimensi layar.
- * Dipisahkan agar mudah diuji pada unit test maupun digunakan di UI.
- */
 export function computeResponsiveMetrics(
   width: number,
   height: number
@@ -52,12 +39,6 @@ export function computeResponsiveMetrics(
   };
 }
 
-/**
- * useResponsiveLayout
- *
- * Hook responsif berbasis `useWindowDimensions()` untuk beradaptasi
- * secara real-time saat rotasi layar (portrait <-> landscape) atau resize web.
- */
 export function useResponsiveLayout(): ResponsiveLayoutMetrics {
   const { width, height } = useWindowDimensions();
 

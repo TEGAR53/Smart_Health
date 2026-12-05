@@ -1,12 +1,3 @@
-// ============================================================
-// src/components/ui/SkeletonLoader.tsx
-// Skeleton Loader Beranimasi (react-native-reanimated)
-// Milestone 4: Deliverable #3
-//
-// Menyediakan placeholder shimmer/pulse pada kondisi loading awal
-// untuk kartu faskes, form rekam medis, dan panduan P3K.
-// ============================================================
-
 import React, { memo, useEffect, useMemo } from 'react';
 import { View, StyleSheet, ViewStyle, StyleProp } from 'react-native';
 import Animated, {
@@ -76,9 +67,6 @@ export const SkeletonBlock: React.FC<SkeletonBlockProps> = memo(({
 
 SkeletonBlock.displayName = 'SkeletonBlock';
 
-/**
- * Skeleton placeholder untuk kartu RS/Ambulans saat stream/GPS awal dimuat
- */
 export const FacilityCardSkeleton: React.FC<{ count?: number }> = memo(({ count = 2 }) => {
   const themeMode = useAppStore(selectThemeMode);
   const colors = useMemo(() => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME), [themeMode]);
@@ -113,9 +101,6 @@ export const FacilityCardSkeleton: React.FC<{ count?: number }> = memo(({ count 
 
 FacilityCardSkeleton.displayName = 'FacilityCardSkeleton';
 
-/**
- * Skeleton placeholder untuk modal Rekam Medis saat dekripsi / cloud restore berlangsung
- */
 export const MedicalVaultSkeleton: React.FC = memo(() => {
   const themeMode = useAppStore(selectThemeMode);
   const colors = useMemo(() => (themeMode === 'dark' ? DARK_THEME : LIGHT_THEME), [themeMode]);

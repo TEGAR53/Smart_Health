@@ -1,13 +1,3 @@
-// ============================================================
-// src/services/offlineFallbackCache.ts
-// Modul Cache & Antrean Outbox Offline (Graceful Offline Fallbacks)
-// Milestone 3: Deliverable #3
-//
-// Menyimpan snapshot faskes terakhir dan antrean event darurat
-// ke storage terenkripsi saat koneksi terputus, lalu melakukan
-// sinkronisasi otomatis ketika koneksi kembali pulih.
-// ============================================================
-
 import {
   AmbulanceUnit,
   Hospital,
@@ -26,9 +16,6 @@ export interface CachedFacilitiesSnapshot {
   cachedAt: number;
 }
 
-/**
- * Menyimpan snapshot ambulans & rumah sakit terbaru sebagai cadangan offline.
- */
 export async function saveFacilitiesSnapshot(
   ambulances: AmbulanceUnit[],
   hospitals: Hospital[]
@@ -41,9 +28,6 @@ export async function saveFacilitiesSnapshot(
   return secureSetItem(CACHE_KEYS.FACILITIES_SNAPSHOT, JSON.stringify(payload));
 }
 
-/**
- * Memuat snapshot faskes terakhir saat koneksi terputus (Graceful Offline Fallback).
- */
 export async function loadFacilitiesSnapshot(): Promise<CachedFacilitiesSnapshot | null> {
   const raw = await secureGetItem(CACHE_KEYS.FACILITIES_SNAPSHOT);
   if (!raw) return null;
@@ -60,16 +44,10 @@ export async function loadFacilitiesSnapshot(): Promise<CachedFacilitiesSnapshot
   }
 }
 
-/**
- * Menyimpan antrean event darurat offline agar tidak hilang saat jaringan mati.
- */
 export async function saveOfflineOutbox(events: OfflineQueuedEvent[]): Promise<boolean> {
   return secureSetItem(CACHE_KEYS.OFFLINE_OUTBOX_QUEUE, JSON.stringify(events));
 }
 
-/**
- * Membaca antrean event darurat yang tertunda dari storage lokal.
- */
 export async function loadOfflineOutbox(): Promise<OfflineQueuedEvent[]> {
   const raw = await secureGetItem(CACHE_KEYS.OFFLINE_OUTBOX_QUEUE);
   if (!raw) return [];
@@ -83,9 +61,6 @@ export async function loadOfflineOutbox(): Promise<OfflineQueuedEvent[]> {
   }
 }
 
-/**
- * Membuat objek event terstruktur untuk diantrekan ke offline outbox.
- */
 export function createOfflineEvent(
   type: OfflineQueuedEvent['type'],
   payload: Record<string, unknown>

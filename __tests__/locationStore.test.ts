@@ -1,16 +1,8 @@
-// ============================================================
-// __tests__/locationStore.test.ts
-// Unit Tests — Zustand locationStore (UDF Architecture)
-// Milestone 1: Validasi State Management
-// ============================================================
-
 import { useLocationStore } from '../src/store/locationStore';
 import { UserLocation } from '../src/types';
 
-// Helper act untuk sync store execution tanpa ketergantungan react renderer
 const act = (fn: () => void) => fn();
 
-// Helper: reset store ke initial state sebelum setiap test
 const resetStore = () => {
   useLocationStore.setState({
     userLocation: null,
@@ -42,7 +34,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     resetStore();
   });
 
-  // ── Initial State ──────────────────────────────────────
   describe('Initial State', () => {
     it('memiliki state awal yang benar', () => {
       const state = useLocationStore.getState();
@@ -57,7 +48,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── setUserLocation ────────────────────────────────────
   describe('setUserLocation', () => {
     it('memperbarui userLocation dengan data baru', () => {
       act(() => {
@@ -79,7 +69,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── setTrackingMode ────────────────────────────────────
   describe('setTrackingMode', () => {
     it('mengubah tracking mode ke NORMAL', () => {
       act(() => {
@@ -96,7 +85,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── activatePanic / deactivatePanic ───────────────────
   describe('Panic Actions', () => {
     it('mengaktifkan panic mode dengan benar', () => {
       act(() => {
@@ -132,7 +120,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── setNearbyAmbulances ────────────────────────────────
   describe('setNearbyAmbulances', () => {
     const mockAmbulances = [
       {
@@ -176,7 +163,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── setNearbyHospitals ─────────────────────────────────
   describe('setNearbyHospitals', () => {
     const mockHospitals = [
       {
@@ -204,7 +190,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── setLocationError ───────────────────────────────────
   describe('setLocationError', () => {
     it('menyimpan pesan error', () => {
       act(() => {
@@ -222,7 +207,6 @@ describe('locationStore — Zustand UDF Architecture', () => {
     });
   });
 
-  // ── Theme & Siren Actions ─────────────────────────────
   describe('Theme and Siren Actions', () => {
     it('dapat beralih antara light mode dan dark mode', () => {
       expect(useLocationStore.getState().themeMode).toBe('light');

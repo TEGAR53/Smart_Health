@@ -1,12 +1,3 @@
-// ============================================================
-// __tests__/milestone2.test.ts
-// Unit Tests — Milestone 2: Offline-First & Secure Storage Integration
-// Deliverables:
-// 1. expo-secure-store (Hardware-backed encrypted sensitive data)
-// 2. expo-file-system (Scoped storage document vault sandbox)
-// 3. Just-In-Time Permissions (Location/Camera/Storage flow)
-// ============================================================
-
 import { useAppStore } from '../src/store/locationStore';
 import {
   saveSecureMedicalProfile,
@@ -27,7 +18,6 @@ import { MedicalProfile, EmergencyContact } from '../src/types';
 
 describe('Milestone 2: Secure Storage & Offline-First Architecture', () => {
   beforeEach(() => {
-    // Reset store state
     useAppStore.setState({
       medicalProfile: null,
       emergencyContacts: [],
@@ -37,7 +27,6 @@ describe('Milestone 2: Secure Storage & Offline-First Architecture', () => {
     });
   });
 
-  // ── 1. Secure Storage Enkripsi NIK & Rekam Medis Singkat ────
   describe('Deliverable 1: Hardware-Backed Secure Storage', () => {
     const mockProfile: MedicalProfile = {
       nik: '3171012345670001',
@@ -91,7 +80,6 @@ describe('Milestone 2: Secure Storage & Offline-First Architecture', () => {
     });
   });
 
-  // ── 2. Scoped Storage Document Vault (expo-file-system) ─────
   describe('Deliverable 2: Scoped Storage Sandbox (documentDirectory)', () => {
     it('memvalidasi path direktori sandbox vault', () => {
       const path = getVaultDirectoryPath();
@@ -114,7 +102,6 @@ describe('Milestone 2: Secure Storage & Offline-First Architecture', () => {
       const allDocs = await loadDocumentsFromVault();
       expect(allDocs.some((d) => d.id === newDoc?.id)).toBe(true);
 
-      // Hapus dokumen
       if (newDoc) {
         const deleted = await deleteDocumentFromVault(newDoc.id);
         expect(deleted).toBe(true);
@@ -124,7 +111,6 @@ describe('Milestone 2: Secure Storage & Offline-First Architecture', () => {
     });
   });
 
-  // ── 3. Just-In-Time Permissions ────────────────────────────
   describe('Deliverable 3: Just-In-Time Runtime Permissions Flow', () => {
     it('memeriksa status permission tanpa crash', async () => {
       const locStatus = await checkPermissionStatus('location');
@@ -139,7 +125,6 @@ describe('Milestone 2: Secure Storage & Offline-First Architecture', () => {
     });
   });
 
-  // ── 4. Zustand Store M2 Actions ───────────────────────────
   describe('Zustand Store Integration for Milestone 2', () => {
     it('dapat mengupdate emergencyContacts secara immutatif', () => {
       const contact: EmergencyContact = {

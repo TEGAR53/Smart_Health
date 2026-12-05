@@ -1,13 +1,3 @@
-// ============================================================
-// src/screens/MapScreen.tsx
-// Layar Radar Peta Darurat Medis Se-Indonesia — Smart Health
-// Menampilkan:
-// - Radar peta interaktif + cincin jangkauan (2 km & 5 km)
-// - RS Universitas Muhammadiyah Malang & RS rujukan se-Indonesia + Overpass Live Scan
-// - Pencarian & filter RxJS (debounceTime, distinctUntilChanged, switchMap)
-// - Bottom Dock non-overlapping + One-Tap Panic Button
-// ============================================================
-
 import React, { useEffect, useCallback, useMemo, useRef, useState } from 'react';
 import {
   View,
@@ -88,7 +78,6 @@ const MapScreen: React.FC = () => {
   const [isScanningOsm, setIsScanningOsm] = useState<boolean>(false);
   const [showSearchPanel, setShowSearchPanel] = useState<boolean>(false);
 
-  // ── Precision Selectors ────────────────────────────────────
   const userLocation = useLocationStore(selectUserLocation);
   const isPanicActive = useLocationStore(selectIsPanicActive);
   const nearestAmbulance = useLocationStore(selectNearestAmbulance);
@@ -112,7 +101,6 @@ const MapScreen: React.FC = () => {
     []
   );
 
-  // ── RxJS Reactive Search & Filter Pipeline (M3) ───────────
   const { filteredAmbulances, filteredHospitals } = useReactiveFacilitySearch(250);
 
   const activatePanic = useLocationStore((s) => s.activatePanic);
@@ -121,7 +109,6 @@ const MapScreen: React.FC = () => {
 
   const activeHospital = selectedHospital ?? nearestHospital ?? filteredHospitals[0] ?? null;
 
-  // ── Animasi kamera peta ke lokasi pengguna saat pertama kali aktif ──
   useEffect(() => {
     if (userLocation && mapRef.current && !isPanicActive && radarScope === 'LOCAL') {
       mapRef.current.animateToRegion(
@@ -135,7 +122,6 @@ const MapScreen: React.FC = () => {
     }
   }, [userLocation?.latitude, userLocation?.longitude]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Zoom ke lokasi saat Panic aktif & fokus ke RS terdekat sekitar pengguna
   useEffect(() => {
     if (isPanicActive) {
       setSelectedHospital(null);
@@ -153,7 +139,6 @@ const MapScreen: React.FC = () => {
     }
   }, [isPanicActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ── Fokus kamera ke rumah sakit tertentu ──────────────────
   const focusOnHospital = useCallback((hospital: Hospital) => {
     setSelectedHospital(hospital);
     mapRef.current?.animateToRegion(
@@ -167,7 +152,6 @@ const MapScreen: React.FC = () => {
     );
   }, []);
 
-  // ── Ganti cakupan radar (Sekitar / RS UMM / Indonesia) ────
   const handleSelectScope = useCallback(
     (scope: RadarScope) => {
       setRadarScope(scope);
@@ -192,7 +176,6 @@ const MapScreen: React.FC = () => {
         return;
       }
 
-      // LOCAL
       const target = userLocation ?? MAP_CONFIG.DEFAULT_LOCATION;
       mapRef.current?.animateToRegion(
         {
@@ -206,7 +189,6 @@ const MapScreen: React.FC = () => {
     [filteredHospitals, userLocation]
   );
 
-  // ── Pindai rumah sakit nyata via OpenStreetMap Overpass API ─
   const handleScanLiveOsm = useCallback(async () => {
     const center =
       radarScope === 'UMM'
@@ -232,7 +214,6 @@ const MapScreen: React.FC = () => {
     }
   }, [radarScope, setNearbyHospitals, userLocation]);
 
-  // ── Handler Panic Button ──────────────────────────────────
   const handlePanicPress = useCallback(async () => {
     if (isPanicActive) {
       Alert.alert(
@@ -353,7 +334,6 @@ const MapScreen: React.FC = () => {
     [] // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  // ── Render marker ambulans (memoized + RxJS filtered) ───────
   const ambulanceMarkers = useMemo(
     () =>
       filteredAmbulances.map((amb) => (
@@ -367,7 +347,6 @@ const MapScreen: React.FC = () => {
     [filteredAmbulances, handleAmbulancePress, themeMode]
   );
 
-  // ── Render marker rumah sakit (memoized + RxJS filtered) ────
   const hospitalMarkers = useMemo(
     () =>
       filteredHospitals.map((hosp) => (
@@ -475,7 +454,6 @@ const MapScreen: React.FC = () => {
         style={styles.container}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-      {/* ── Header (Ramping di Landscape agar peta maksimal) ── */}
       <View
         style={[
           styles.header,
@@ -530,7 +508,6 @@ const MapScreen: React.FC = () => {
         </View>
       </View>
 
-      {/* ── Error Banner ── */}
       {locationError && (
         <View style={[styles.errorBanner, { backgroundColor: colors.warning }]}>
           <Text style={[styles.errorText, { color: '#0F172A' }]}>
@@ -539,7 +516,6 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {/* ── Portrait Compact Top Dock (di Landscape pindah ke Side Panel agar Peta 100% penuh) ── */}
       {!isLandscape && (
         <View
           style={[
@@ -589,9 +565,7 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {/* ── Split Container Responsif (Column di Portrait, Side-by-Side di Landscape) ── */}
       <View style={[styles.mapDockContainer, isLandscape && styles.mapDockContainerLandscape]}>
-      {/* ── Peta Interaktif ── */}
       {Platform.OS === 'web' ? (
         <View style={[styles.webMapContainer, { backgroundColor: colors.background }]}>
           <View
@@ -692,7 +666,6 @@ const MapScreen: React.FC = () => {
             userInterfaceStyle={themeMode}
             toolbarEnabled={false}
           >
-            {/* Concentric Radar Sweep Rings (2 km & 5 km) berpusat pada User */}
             {userLocation && (
               <>
                 <Circle
@@ -721,7 +694,6 @@ const MapScreen: React.FC = () => {
             {hospitalMarkers}
           </MapView>
 
-          {/* Tombol Kembali ke Lokasi Saya (kanan atas area peta) */}
           <TouchableOpacity
             style={[styles.myLocationButton, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={() => handleSelectScope('LOCAL')}
@@ -732,7 +704,6 @@ const MapScreen: React.FC = () => {
         </View>
       )}
 
-      {/* ── NON-OVERLAPPING BOTTOM / SIDE RADAR DOCK ── */}
       <View
         style={[
           styles.bottomDock,
@@ -750,7 +721,6 @@ const MapScreen: React.FC = () => {
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
         >
-          {/* Di Landscape, kontrol Search + Status + Scope ditaruh di Side Panel ini agar Peta tampil penuh */}
           {isLandscape && (
             <View style={styles.landscapeControlsBlock}>
               <ScrollView
@@ -768,7 +738,6 @@ const MapScreen: React.FC = () => {
             </View>
           )}
 
-          {/* Kartu RS Terpilih / Terdekat */}
           {activeHospital && (
             <View
               style={[
@@ -843,7 +812,6 @@ const MapScreen: React.FC = () => {
           )}
         </ScrollView>
 
-        {/* Baris Bawah: Strip Ambulans Terdekat (kiri) + Panic Button (kanan) */}
         <View style={styles.dockFooterRow}>
           {nearestAmbulance ? (
             <TouchableOpacity
@@ -894,7 +862,6 @@ const MapScreen: React.FC = () => {
       </View>
       </View>
 
-      {/* ── Milestone 2: Medical Vault Modal ── */}
       <MedicalVaultModal
         visible={vaultVisible}
         onClose={handleCloseVault}
@@ -1033,7 +1000,6 @@ const styles = StyleSheet.create({
     fontSize: 19,
   },
 
-  // Web Mode
   webMapContainer: {
     flex: 1,
     padding: 14,
@@ -1108,7 +1074,6 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
 
-  // Non-overlapping Bottom / Side Radar Dock
   mapDockContainer: {
     flex: 1,
     flexDirection: 'column',

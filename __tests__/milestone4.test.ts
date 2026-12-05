@@ -1,12 +1,3 @@
-// ============================================================
-// __tests__/milestone4.test.ts
-// Unit Tests — Milestone 4: Advanced UI Polish, Animations & Responsiveness
-// Deliverables:
-// 1. Flexbox Responsif & Rotasi Layar (useWindowDimensions)
-// 2. Mikro-interaksi & Animasi react-native-reanimated
-// 3. KeyboardAvoidingView, SafeAreaProvider & Skeleton Loaders
-// ============================================================
-
 import {
   computeResponsiveMetrics,
   useResponsiveLayout,
@@ -24,7 +15,6 @@ import {
 } from '../src/components/ui/SkeletonLoader';
 
 describe('Milestone 4: Advanced UI Polish, Animations & Responsiveness', () => {
-  // ── 1. Responsiveness & Rotasi Layar via useWindowDimensions ──
   describe('Deliverable 1: Flexbox Responsif & Rotasi Layar', () => {
     it('menghitung tata letak 2 kolom dan ukuran standar pada layar Portrait HP', () => {
       const portrait = computeResponsiveMetrics(390, 844);
@@ -67,7 +57,6 @@ describe('Milestone 4: Advanced UI Polish, Animations & Responsiveness', () => {
     });
   });
 
-  // ── 2. Komponen Animasi react-native-reanimated ──────────────
   describe('Deliverable 2: Mikro-Interaksi & Animasi Reanimated', () => {
     const isReactComponent = (comp: unknown) =>
       typeof comp === 'function' ||
@@ -95,7 +84,6 @@ describe('Milestone 4: Advanced UI Polish, Animations & Responsiveness', () => {
     });
   });
 
-  // ── 3. Skeleton Loaders, KeyboardAvoidingView & SafeAreaProvider ─
   describe('Deliverable 3: Skeleton Loaders, Keyboard & SafeArea', () => {
     const isReactComponent = (comp: unknown) =>
       typeof comp === 'function' ||

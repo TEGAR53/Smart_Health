@@ -1,12 +1,3 @@
-// ============================================================
-// __tests__/milestone3.test.ts
-// Unit Tests — Milestone 3: Real-Time Data Pipeline & Background Processing
-// Deliverables:
-// 1. RxJS Pipeline (debounceTime, distinctUntilChanged, switchMap)
-// 2. Real-time data updates (WebSocket / Telemetry Stream)
-// 3. Graceful Offline Fallbacks & Background AppState Task Handling
-// ============================================================
-
 import { Subject, Subscription } from 'rxjs';
 import {
   createFacilitySearchPipeline,
@@ -40,7 +31,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
   const sampleAmbulances = getMockAmbulances(userCoord);
   const sampleHospitals = getMockHospitals(userCoord);
 
-  // ── 1. RxJS Search & Filter Pipeline ─────────────────────────
   describe('Deliverable 1: RxJS Pipeline (debounceTime, distinctUntilChanged, switchMap)', () => {
     let subscription: Subscription | null = null;
 
@@ -63,7 +53,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
         }),
       }).subscribe((res) => results.push(res));
 
-      // Ketikan cepat berturut-turut dalam < 60ms (harus di-debounce jadi 1 kali)
       input$.next({ query: 's', filter: 'ALL' });
       input$.next({ query: 'si', filter: 'ALL' });
       input$.next({ query: 'sil', filter: 'ALL' });
@@ -74,7 +63,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(results[0].query).toBe('siloam');
       expect(results[0].hospitals.some((h) => h.name.includes('Siloam'))).toBe(true);
 
-      // Input identik (termasuk spasi/kapital berbeda) harus diabaikan oleh distinctUntilChanged
       input$.next({ query: '  SILOAM ', filter: 'ALL' });
       await delay(120);
       expect(results).toHaveLength(1);
@@ -94,11 +82,9 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
         }),
       }).subscribe((res) => results.push(res));
 
-      // Query 1: melewati debounce (20ms) dan mulai async (80ms)
       input$.next({ query: 'medistra', filter: 'ALL' });
-      await delay(45); // Query 1 masih berjalan (baru 25ms dari 80ms)
+      await delay(45);
 
-      // Query 2 masuk -> switchMap harus membatalkan Query 1!
       input$.next({ query: 'soetomo', filter: 'ALL' });
       await delay(160);
 
@@ -132,7 +118,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
     });
   });
 
-  // ── 2. Real-Time Telemetry Evolution ──────────────────────────
   describe('Deliverable 2: Integrasi Pembaruan Data Real-Time', () => {
     it('memperbarui posisi ambulans, jarak Haversine, dan ETA secara real-time', () => {
       const tick1 = evolveTelemetrySnapshot(sampleAmbulances, sampleHospitals, userCoord, 1);
@@ -141,14 +126,12 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(tick1.ambulances).toHaveLength(sampleAmbulances.length);
       expect(tick2.hospitals).toHaveLength(sampleHospitals.length);
       expect(tick2.message).toContain('Telemetry #2');
-      // Koordinat berubah seiring tick
       const prevAmb = sampleAmbulances.find((a) => a.id === 'AMB-001');
       const movedAmb = tick1.ambulances.find((a) => a.id === 'AMB-001');
       expect(movedAmb?.location.latitude).not.toBe(prevAmb?.location.latitude);
     });
   });
 
-  // ── 3. Graceful Offline Fallbacks & Background Sync ───────────
   describe('Deliverable 3: Graceful Offline Fallbacks & Background Task Processing', () => {
     let manager: RealtimeEmergencyStreamManager;
 
@@ -182,16 +165,13 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
         },
       });
 
-      // Simulasikan koneksi terputus
       await manager.setOfflineSimulation(true);
       expect(manager.getStatus()).toBe('OFFLINE_FALLBACK');
       expect(latestChannel).toBe('OFFLINE_CACHE');
 
-      // Snapshot cache offline tetap tersedia
       const cached = await loadFacilitiesSnapshot();
       expect(cached?.hospitals.length).toBeGreaterThan(0);
 
-      // Kirim sinyal Panic saat offline -> masuk ke outbox queue
       const dispatchOffline = await manager.dispatchEmergencyEvent('PANIC_DISPATCH', {
         latitude: userCoord.latitude,
         longitude: userCoord.longitude,
@@ -203,7 +183,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       const persistedQueue = await loadOfflineOutbox();
       expect(persistedQueue).toHaveLength(1);
 
-      // Pulihkan koneksi -> status kembali ONLINE & antrean ter-flush otomatis
       await manager.setOfflineSimulation(false);
       expect(manager.getStatus()).toBe('ONLINE');
       expect(latestQueueLength).toBe(0);
@@ -237,7 +216,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
     });
   });
 
-  // ── 4. RS UMM & Radar Rumah Sakit Se-Indonesia ────────────────
   describe('Indonesian Hospitals Radar & RS Universitas Muhammadiyah Malang', () => {
     it('menyertakan RS Universitas Muhammadiyah Malang dengan koordinat & info IGD akurat', () => {
       const ummCoord = { latitude: -7.92488, longitude: 112.59974 };
@@ -251,7 +229,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(rsUmm?.isInsideGeofence).toBe(true);
       expect(rsUmm?.hasICU).toBe(true);
 
-      // Pencarian berdasarkan singkatan 'UMM' maupun kota 'Malang' terbaca jelas
       const searchUmm = filterFacilitiesSync('umm', 'ALL', {
         ambulances: sampleAmbulances,
         hospitals: hospitalsFromMalang,
@@ -305,7 +282,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
         onQueueUpdated: () => {},
       });
 
-      // GPS Malang (sekitar RS UMM) masuk setelah boot
       currentGps = { latitude: -7.925, longitude: 112.600 };
       await streamManager.syncWithUserLocation(currentGps);
 
@@ -355,7 +331,6 @@ describe('Milestone 3: Real-Time Pipeline, RxJS & Graceful Offline Fallbacks', (
       expect(safeSummary?.firstName).toBe('Gacor');
       expect(safeSummary?.bloodType).toBe('O+');
       expect(safeSummary?.allergies).toContain('Penisilin');
-      // Pastikan NIK dan BPJS tidak bocor ke tabel publik SOS
       expect((safeSummary as Record<string, unknown>)?.nik).toBeUndefined();
       expect((safeSummary as Record<string, unknown>)?.bpjsNumber).toBeUndefined();
 

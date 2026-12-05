@@ -1,14 +1,3 @@
-// ============================================================
-// src/hooks/useRealtimePipeline.ts
-// Custom Hook — Real-Time Data Pipeline, Offline Fallbacks & Background Sync
-// Milestone 3: Deliverable #2 & Deliverable #3
-//
-// Menghubungkan:
-// - RealtimeEmergencyStreamManager (WebSocket / RxJS Telemetry Stream)
-// - AppState Background / Foreground Task Listener
-// - Graceful Offline Fallbacks & Outbox Sync Queue
-// ============================================================
-
 import { useCallback, useEffect } from 'react';
 import { AppState, AppStateStatus, Platform } from 'react-native';
 import {
@@ -23,22 +12,12 @@ import {
 import { realtimeStreamManager } from '../services/realtimeEmergencyStream';
 import { AppLifecycleState, OfflineQueuedEvent } from '../types';
 
-/**
- * Mengonversi AppStateStatus React Native ke tipe AppLifecycleState aplikasi
- */
 function normalizeAppState(state: AppStateStatus): AppLifecycleState {
   if (state === 'background') return 'background';
   if (state === 'inactive') return 'inactive';
   return 'active';
 }
 
-/**
- * useRealtimePipeline
- *
- * Menjalankan real-time telemetry pipeline di root navigasi,
- * memantau AppState untuk background task processing, serta
- * mengelola koneksi terputus (Graceful Offline Fallbacks).
- */
 export const useRealtimePipeline = () => {
   const userLocation = useAppStore(selectUserLocation);
   const connectionStatus = useAppStore(selectConnectionStatus);
@@ -77,14 +56,12 @@ export const useRealtimePipeline = () => {
       },
     });
 
-    // Listener AppState untuk menangani transisi Background <-> Foreground
     const appStateSub = AppState.addEventListener('change', (nextState) => {
       const normalized = normalizeAppState(nextState);
       setAppLifecycleState(normalized);
       void realtimeStreamManager.handleAppStateChange(normalized);
     });
 
-    // Listener konektivitas browser untuk platform Web
     const handleOnline = () => {
       if (!useAppStore.getState().isSimulatedOffline) {
         void realtimeStreamManager.setOfflineSimulation(false);
@@ -109,7 +86,6 @@ export const useRealtimePipeline = () => {
     };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Segera sinkronkan stream ke lokasi GPS nyata begitu koordinat user didapat/berubah
   useEffect(() => {
     if (userLocation) {
       void realtimeStreamManager.syncWithUserLocation(userLocation);

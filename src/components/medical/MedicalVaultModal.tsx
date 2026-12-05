@@ -1,9 +1,3 @@
-// ============================================================
-// src/components/medical/MedicalVaultModal.tsx
-// Modal Rekam Medis Terenkripsi, Kontak Darurat & Brankas Dokumen
-// Milestone 2: Offline-First Architecture & Secure Storage
-// ============================================================
-
 import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
@@ -78,7 +72,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const [activeTab, setActiveTab] = useState<'profile' | 'contacts' | 'documents' | 'cloud'>('profile');
   const [loading, setLoading] = useState<boolean>(false);
 
-  // Zustand State
   const medicalProfile = useAppStore((s) => s.medicalProfile);
   const setMedicalProfile = useAppStore((s) => s.setMedicalProfile);
   const emergencyContacts = useAppStore((s) => s.emergencyContacts);
@@ -97,12 +90,10 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const colors = themeMode === 'dark' ? DARK_THEME : LIGHT_THEME;
   const { modalMaxHeight, modalWidth } = useResponsiveLayout();
 
-  // Form State Cloud Auth Opsional
   const [authMode, setAuthMode] = useState<'login' | 'register'>('login');
   const [authEmail, setAuthEmail] = useState<string>('');
   const [authPassword, setAuthPassword] = useState<string>('');
 
-  // Form State Profil Medis
   const [nik, setNik] = useState<string>('');
   const [fullName, setFullName] = useState<string>('');
   const [bloodType, setBloodType] = useState<BloodType>('O+');
@@ -110,17 +101,14 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const [diseasesText, setDiseasesText] = useState<string>('');
   const [emergencyNotes, setEmergencyNotes] = useState<string>('');
 
-  // Form State Kontak Darurat Baru
   const [contactName, setContactName] = useState<string>('');
   const [contactRelation, setContactRelation] = useState<string>('Keluarga');
   const [contactPhone, setContactPhone] = useState<string>('');
 
-  // Form State Dokumen Medis Scoped Storage
   const [selectedDocCategory, setSelectedDocCategory] = useState<MedicalDocument['category']>('BPJS');
   const [customDocNotes, setCustomDocNotes] = useState<string>('');
   const [previewDoc, setPreviewDoc] = useState<MedicalDocument | null>(null);
 
-  // Muat data terenkripsi dan berkas lokal saat modal dibuka
   useEffect(() => {
     if (visible) {
       loadInitialData();
@@ -130,7 +118,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
   const loadInitialData = async () => {
     setLoading(true);
     try {
-      // 1. Load Rekam Medis Singkat dari expo-secure-store
       const profile = await loadSecureMedicalProfile();
       if (profile) {
         setMedicalProfile(profile);
@@ -141,7 +128,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
         setDiseasesText(profile.chronicDiseases.join(', '));
         setEmergencyNotes(profile.emergencyNotes);
       } else {
-        // Default profil contoh siap pakai jika belum ada
         setNik('3171012345670001');
         setFullName('Budi Pratama');
         setBloodType('O+');
@@ -150,12 +136,10 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
         setEmergencyNotes('Bawa inhaler di saku tas; hubungi keluarga segera.');
       }
 
-      // 2. Load Kontak Darurat Offline-First
       const contacts = await loadSecureEmergencyContacts();
       if (contacts && contacts.length > 0) {
         setEmergencyContacts(contacts);
       } else {
-        // Default kontak
         const defaultContacts: EmergencyContact[] = [
           {
             id: 'c-1',
@@ -176,7 +160,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
         await saveSecureEmergencyContacts(defaultContacts);
       }
 
-      // 3. Load Dokumen Scoped Storage Sandbox
       const docs = await loadDocumentsFromVault();
       setMedicalDocuments(docs);
     } catch (err) {
@@ -186,7 +169,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     }
   };
 
-  // Simpan rekam medis ke Secure Store
   const handleSaveProfile = async () => {
     if (!fullName.trim() || !nik.trim()) {
       Alert.alert('Perhatian', 'Nama lengkap dan NIK wajib diisi.');
@@ -232,7 +214,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     }
   };
 
-  // Tambah kontak darurat offline
   const handleAddContact = async () => {
     if (!contactName.trim() || !contactPhone.trim()) {
       Alert.alert('Perhatian', 'Nama dan nomor telepon wajib diisi.');
@@ -265,7 +246,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     Alert.alert('Berhasil', 'Kontak darurat offline tersimpan di perangkat.');
   };
 
-  // Hapus kontak darurat
   const handleDeleteContact = async (id: string) => {
     removeEmergencyContact(id);
     const filtered = emergencyContacts.filter((c) => c.id !== id);
@@ -275,7 +255,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     }
   };
 
-  // Handler Login / Daftar Akun Cloud Opsional (Supabase Auth)
   const handleCloudAuth = async () => {
     if (!authEmail.trim() || authPassword.length < 6) {
       Alert.alert('Validasi', 'Masukkan email valid dan kata sandi minimal 6 karakter.');
@@ -316,7 +295,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     }
   };
 
-  // Backup Manual ke Supabase
   const handleBackupToCloud = async () => {
     if (!cloudUser) return;
     setLoading(true);
@@ -347,7 +325,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     }
   };
 
-  // Restore Data dari Supabase ke Perangkat Lokal
   const handleRestoreFromCloud = async () => {
     if (!cloudUser) return;
     setLoading(true);
@@ -389,7 +366,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
     Alert.alert('Keluar Akun', 'Sesi cloud ditutup. Data offline lokal Anda di HP tetap tersimpan aman.');
   };
 
-  // Just-In-Time Permission & Unggah Dokumen Medis
   const handlePickDocument = async (useCamera: boolean) => {
     const permCat = useCamera ? 'camera' : 'mediaLibrary';
     const granted = await requestJustInTimePermission(permCat);
@@ -416,7 +392,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
         setLoading(true);
         const asset = result.assets[0];
 
-        // Format nama berkas rapi & bermakna sesuai kategori
         const cat = selectedDocCategory;
         const now = new Date();
         const dateSuffix = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, '0')}${String(now.getDate()).padStart(2, '0')}_${String(now.getHours()).padStart(2, '0')}${String(now.getMinutes()).padStart(2, '0')}`;
@@ -486,7 +461,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             },
           ]}
         >
-          {/* Header */}
           <View style={[styles.header, { borderBottomColor: colors.border }]}>
             <View>
               <Text style={[styles.title, { color: colors.textPrimary }]}>🔒 Medical Vault & Offline Hub</Text>
@@ -497,7 +471,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             </TouchableOpacity>
           </View>
 
-          {/* Tab Selector */}
           <View style={[styles.tabContainer, { borderBottomColor: colors.border }]}>
             <TouchableOpacity
               style={[
@@ -556,7 +529,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
             </View>
           )}
 
-          {/* Tab Content */}
           <ScrollView
             style={styles.body}
             contentContainerStyle={styles.bodyContent}
@@ -564,7 +536,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
           >
             {loading && <MedicalVaultSkeleton />}
 
-            {/* TAB 1: REKAM MEDIS */}
             {activeTab === 'profile' && (
               <View>
                 <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#143823' : '#E8F5E9', borderLeftColor: colors.success }]}>
@@ -653,7 +624,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
               </View>
             )}
 
-            {/* TAB 2: KONTAK DARURAT OFFLINE */}
             {activeTab === 'contacts' && (
               <View>
                 <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD', borderLeftColor: colors.secondary }]}>
@@ -662,7 +632,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                   </Text>
                 </View>
 
-                {/* List Kontak */}
                 <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>Daftar Kontak Terdaftar</Text>
                 {emergencyContacts.map((c) => (
                   <View key={c.id} style={[styles.contactCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
@@ -682,7 +651,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                   </View>
                 ))}
 
-                {/* Form Tambah Kontak */}
                 <View style={[styles.addContactBox, { backgroundColor: colors.inputBg }]}>
                   <Text style={[styles.addContactTitle, { color: colors.textPrimary }]}>➕ Tambah Kontak Darurat Baru</Text>
                   <TextInput
@@ -714,7 +682,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
               </View>
             )}
 
-            {/* TAB 3: BRANKAS BERKAS SANDBOX */}
             {activeTab === 'documents' && (
               <View>
                 <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE', borderLeftColor: colors.primary }]}>
@@ -723,7 +690,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                   </Text>
                 </View>
 
-                {/* Section: Unggah Dokumen Baru */}
                 <View style={[styles.uploadBox, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
                   <Text style={[styles.uploadBoxTitle, { color: colors.textPrimary }]}>
                     📤 Unggah Dokumen Medis Baru
@@ -732,7 +698,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                     Pilih kategori dokumen untuk penamaan dan pengelompokan otomatis:
                   </Text>
 
-                  {/* Category Chips Selector */}
                   <ScrollView
                     horizontal
                     showsHorizontalScrollIndicator={false}
@@ -768,7 +733,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                     })}
                   </ScrollView>
 
-                  {/* Catatan Dokumen (Opsional) */}
                   <TextInput
                     style={[styles.input, styles.docNotesInput, { backgroundColor: colors.inputBg, borderColor: colors.border, color: colors.textPrimary }]}
                     value={customDocNotes}
@@ -777,7 +741,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                     placeholderTextColor={colors.textDisabled}
                   />
 
-                  {/* Tombol Ambil: Galeri atau Kamera */}
                   <View style={styles.docActions}>
                     <TouchableOpacity
                       style={[styles.docBtn, { backgroundColor: colors.secondary }]}
@@ -796,7 +759,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                   </View>
                 </View>
 
-                {/* Section List Dokumen */}
                 <View style={styles.docListHeader}>
                   <Text style={[styles.sectionTitle, { color: colors.textPrimary }]}>
                     Dokumen Medis Tersimpan ({medicalDocuments.length})
@@ -819,7 +781,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                         key={doc.id}
                         style={[styles.docCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
                       >
-                        {/* Header: Category Badge + Truncated Filename & Secure Delete Button */}
                         <View style={styles.docHeader}>
                           <View style={styles.docTitleGroup}>
                             <View style={[styles.categoryBadge, { backgroundColor: themeMode === 'dark' ? '#0F172A' : catInfo.bgColor, borderColor: catInfo.color }]}>
@@ -850,7 +811,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                           </TouchableOpacity>
                         </View>
 
-                        {/* Metadata Tag Row */}
                         <View style={styles.docMetaRow}>
                           <View style={[styles.docMetaBadge, { backgroundColor: themeMode === 'dark' ? '#1E293B' : '#F1F5F9' }]}>
                             <Text style={[styles.docMetaText, { color: colors.textSecondary }]}>
@@ -869,7 +829,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                           </View>
                         </View>
 
-                        {/* Catatan Khusus */}
                         {doc.notes ? (
                           <View style={[styles.docNotesBox, { backgroundColor: colors.inputBg }]}>
                             <Text style={[styles.docNotesText, { color: colors.textPrimary }]}>
@@ -878,7 +837,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
                           </View>
                         ) : null}
 
-                        {/* Image Preview with Zoom Overlay */}
                         {doc.fileUri.startsWith('data:image') || doc.fileUri.startsWith('file:') ? (
                           <TouchableOpacity
                             style={[styles.docPreviewWrapper, { borderColor: colors.border }]}
@@ -898,7 +856,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
               </View>
             )}
 
-            {/* TAB 4: LOGIN OPSIONAL & BACKUP CLOUD SUPABASE */}
             {activeTab === 'cloud' && (
               <View>
                 <View style={[styles.badgeShield, { backgroundColor: themeMode === 'dark' ? '#152E4D' : '#E3F2FD', borderLeftColor: colors.secondary }]}>
@@ -1021,7 +978,6 @@ export const MedicalVaultModal: React.FC<MedicalVaultModalProps> = ({ visible, o
         </View>
       </KeyboardAvoidingView>
 
-      {/* ── FULLSCREEN DOCUMENT IMAGE VIEWER MODAL ── */}
       <Modal visible={previewDoc !== null} transparent animationType="fade">
         <View style={styles.fullPreviewOverlay}>
           <SafeAreaView style={styles.fullPreviewSafeArea}>
@@ -1294,7 +1250,6 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     fontSize: 13,
   },
-  // Upload Box
   uploadBox: {
     borderWidth: 1,
     borderRadius: 14,

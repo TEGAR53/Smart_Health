@@ -1,9 +1,3 @@
-// ============================================================
-// app/_layout.tsx
-// Root Layout — Expo Router
-// Membungkus seluruh aplikasi dengan SafeAreaProvider & StatusBar adaptif tema
-// ============================================================
-
 import { Stack } from 'expo-router';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';

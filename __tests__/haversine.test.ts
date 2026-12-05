@@ -1,9 +1,3 @@
-// ============================================================
-// __tests__/haversine.test.ts
-// Unit Tests — Kalkulasi Haversine & Komputasi Spasial
-// Milestone 1: Deliverable #3 (Kalkulasi Jarak Haversine)
-// ============================================================
-
 import {
   calculateHaversineDistance,
   estimateArrivalTime,
@@ -13,12 +7,7 @@ import {
   formatDistance,
 } from '../src/utils/haversine';
 
-// ── Test Suite: calculateHaversineDistance ─────────────────
 describe('calculateHaversineDistance', () => {
-  /**
-   * Test referensi: Jakarta Pusat → Bandung
-   * Jarak sesungguhnya ≈ 120 km (toleransi ±5 km)
-   */
   it('menghitung jarak Jakarta ke Bandung dengan akurasi tinggi', () => {
     const jakarta = { latitude: -6.2088, longitude: 106.8456 };
     const bandung = { latitude: -6.9175, longitude: 107.6191 };
@@ -27,18 +16,12 @@ describe('calculateHaversineDistance', () => {
     expect(distance).toBeLessThan(125);
   });
 
-  /**
-   * Dua titik identik harus menghasilkan jarak 0
-   */
   it('mengembalikan 0 untuk dua koordinat yang sama', () => {
     const point = { latitude: -6.2088, longitude: 106.8456 };
     const distance = calculateHaversineDistance(point, point);
     expect(distance).toBeCloseTo(0, 5);
   });
 
-  /**
-   * Jarak bersifat simetris: A→B = B→A
-   */
   it('menghasilkan jarak yang simetris (A→B = B→A)', () => {
     const a = { latitude: -6.2088, longitude: 106.8456 };
     const b = { latitude: -7.2456, longitude: 107.3456 };
@@ -47,21 +30,14 @@ describe('calculateHaversineDistance', () => {
     expect(distAB).toBeCloseTo(distBA, 10);
   });
 
-  /**
-   * Jarak selalu bernilai positif
-   */
   it('selalu menghasilkan nilai positif', () => {
     const a = { latitude: 10, longitude: 20 };
     const b = { latitude: -10, longitude: -20 };
     expect(calculateHaversineDistance(a, b)).toBeGreaterThan(0);
   });
 
-  /**
-   * Test jarak sangat dekat (dalam satu kota): ~100 meter
-   */
   it('menghitung jarak sangat dekat (<1 km) dengan presisi', () => {
     const a = { latitude: -6.2088, longitude: 106.8456 };
-    // Geser ~110m ke utara
     const b = { latitude: -6.2088 + 0.001, longitude: 106.8456 };
     const distance = calculateHaversineDistance(a, b);
     expect(distance).toBeGreaterThan(0.1);
@@ -69,16 +45,13 @@ describe('calculateHaversineDistance', () => {
   });
 });
 
-// ── Test Suite: estimateArrivalTime ───────────────────────
 describe('estimateArrivalTime', () => {
   it('menghitung ETA dengan kecepatan default (40 km/jam)', () => {
-    // 40 km pada 40 km/jam = 60 menit
     const eta = estimateArrivalTime(40);
     expect(eta).toBe(60);
   });
 
   it('menghitung ETA dengan kecepatan kustom', () => {
-    // 20 km pada 60 km/jam = 20 menit
     const eta = estimateArrivalTime(20, 60);
     expect(eta).toBe(20);
   });
@@ -88,49 +61,40 @@ describe('estimateArrivalTime', () => {
   });
 
   it('membulatkan ke menit terdekat', () => {
-    // 5 km pada 40 km/jam = 7.5 menit → dibulatkan ke 8
     const eta = estimateArrivalTime(5);
     expect(eta).toBe(8);
   });
 });
 
-// ── Test Suite: isInsideGeofence ──────────────────────────
 describe('isInsideGeofence', () => {
   const hospital = { latitude: -6.2088, longitude: 106.8456 };
   const radiusKm = 5;
 
   it('mengembalikan true untuk titik dalam radius geofencing', () => {
-    // Titik sangat dekat (~ 0 km)
     const nearby = { latitude: -6.2090, longitude: 106.8458 };
     expect(isInsideGeofence(nearby, hospital, radiusKm)).toBe(true);
   });
 
   it('mengembalikan false untuk titik di luar radius geofencing', () => {
-    // Titik jauh (sekitar 15 km)
     const farAway = { latitude: -6.3500, longitude: 106.9500 };
     expect(isInsideGeofence(farAway, hospital, radiusKm)).toBe(false);
   });
 
   it('mengembalikan true untuk titik persis di batas radius', () => {
-    // Hitung titik yang persis 5 km di utara (1 derajat ≈ 111 km)
     const onBoundary = { latitude: -6.2088 + (5 / 111), longitude: 106.8456 };
-    // Toleransi kecil karena floating point
     const dist = require('../src/utils/haversine').calculateHaversineDistance(
       onBoundary, hospital
     );
     const result = isInsideGeofence(onBoundary, hospital, radiusKm);
-    // Jarak harus mendekati 5 km
     expect(dist).toBeCloseTo(5, 0);
   });
 });
 
-// ── Test Suite: calculateBearing ─────────────────────────
 describe('calculateBearing', () => {
   it('menghitung bearing ke utara (0°) untuk dua titik segaris longitude', () => {
     const south = { latitude: -7.0, longitude: 107.0 };
     const north = { latitude: -6.0, longitude: 107.0 };
     const bearing = calculateBearing(south, north);
-    // Ke utara = bearing 0° (atau mendekati 0°/360°)
     expect(bearing).toBeCloseTo(0, 0);
   });
 
@@ -150,7 +114,6 @@ describe('calculateBearing', () => {
   });
 });
 
-// ── Test Suite: sortByDistance ────────────────────────────
 describe('sortByDistance', () => {
   const userLocation = { latitude: -6.2088, longitude: 106.8456 };
 
@@ -181,7 +144,6 @@ describe('sortByDistance', () => {
   });
 });
 
-// ── Test Suite: formatDistance ────────────────────────────
 describe('formatDistance', () => {
   it('memformat jarak <1 km dalam meter', () => {
     expect(formatDistance(0.35)).toBe('350 m');

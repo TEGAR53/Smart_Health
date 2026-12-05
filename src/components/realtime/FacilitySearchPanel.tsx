@@ -1,10 +1,3 @@
-// ============================================================
-// src/components/realtime/FacilitySearchPanel.tsx
-// Komponen Pencarian & Filter Reaktif berbasis RxJS Pipeline
-// (debounceTime + distinctUntilChanged + switchMap)
-// Milestone 3: Deliverable #1
-// ============================================================
-
 import React, { memo, useMemo } from 'react';
 import {
   View,
@@ -67,7 +60,6 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = memo(({
 
   return (
     <View style={styles.wrapper}>
-      {/* Search Input Bar */}
       <View
         style={[
           styles.searchBar,
@@ -97,7 +89,6 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = memo(({
         )}
       </View>
 
-      {/* Filter Chips Row */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -137,7 +128,6 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = memo(({
         })}
       </ScrollView>
 
-      {/* RxJS Pipeline Telemetry Tag */}
       <View style={styles.pipelineMetaRow}>
         <Text style={[styles.pipelineMetaText, { color: colors.textSecondary }]}>
           ⚡ RxJS Pipeline • {totalMatches} hasil cocok
@@ -162,7 +152,6 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = memo(({
         </Text>
       </View>
 
-      {/* Optional Inline Filtered Results (digunakan di Beranda) */}
       {showResultsList && (
         <View style={styles.resultsContainer}>
           {totalMatches === 0 ? (
@@ -241,7 +230,6 @@ export const FacilitySearchPanel: React.FC<FacilitySearchPanelProps> = memo(({
         </View>
       )}
 
-      {/* Quick-Jump Dropdown di Radar Peta saat mengetik query */}
       {!showResultsList && query.trim().length > 0 && filteredHospitals.length > 0 && (
         <View
           style={[

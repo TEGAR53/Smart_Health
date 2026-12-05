@@ -1,14 +1,3 @@
-// ============================================================
-// src/services/realtimeEmergencyStream.ts
-// Real-Time Data Pipeline (WebSocket + RxJS Stream) & Background Task Sync
-// Milestone 3: Deliverable #2 & Deliverable #3
-//
-// Menangani:
-// - Pembaruan data real-time ambulans & kapasitas IGD RS (WebSocket / Event Stream)
-// - Penanganan kondisi koneksi terputus (Graceful Offline Fallbacks)
-// - Penanganan event background (AppState throttling & outbox flush saat aktif)
-// ============================================================
-
 import { BehaviorSubject, Subscription, interval, of } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
 import {
@@ -53,10 +42,6 @@ export interface RealtimeStreamConfig {
   onLastSyncedUpdated?: (timestamp: number) => void;
 }
 
-/**
- * Menghasilkan pembaruan telemetri real-time (pergerakan unit ambulans & bed RS)
- * untuk mensimulasikan event stream WebSocket / Firebase / Supabase secara deterministik.
- */
 export function evolveTelemetrySnapshot(
   currentAmbulances: AmbulanceUnit[],
   currentHospitals: Hospital[],
@@ -69,7 +54,6 @@ export function evolveTelemetrySnapshot(
   const baseHospitals =
     currentHospitals.length > 0 ? currentHospitals : getMockHospitals(userCoord, liveOsm);
 
-  // Simulasikan pergerakan mikro ambulans yang sedang AVAILABLE / ON_MISSION
   const updatedAmbulances = baseAmbulances
     .map((amb, index) => {
       const directionLat = (tick + index) % 2 === 0 ? 0.0004 : -0.0003;
@@ -90,7 +74,6 @@ export function evolveTelemetrySnapshot(
     })
     .sort((a, b) => a.distanceKm - b.distanceKm);
 
-  // Simulasikan perubahan dinamis jumlah tempat tidur IGD yang tersedia
   const updatedHospitals = baseHospitals
     .map((hosp, idx) => {
       const delta = ((tick + idx) % 5 === 0 ? -1 : (tick + idx) % 7 === 0 ? 1 : 0);
@@ -118,9 +101,6 @@ export function evolveTelemetrySnapshot(
   };
 }
 
-/**
- * Manager Real-Time Stream berbasis RxJS & WebSocket dengan Graceful Offline Fallback
- */
 export class RealtimeEmergencyStreamManager {
   private ws: WebSocket | null = null;
   private supabaseUnsubscribe: (() => void) | null = null;
@@ -139,14 +119,10 @@ export class RealtimeEmergencyStreamManager {
   private lastAnchoredCoord: Coordinates | null = null;
   private hasAnchoredRealLocation = false;
 
-  /**
-   * Memulai stream real-time beserta sinkronisasi cache offline awal.
-   */
   public async start(config: RealtimeStreamConfig): Promise<void> {
     this.stop();
     this.config = config;
 
-    // 1. Muat antrean outbox offline & snapshot cache dari penyimpanan aman
     this.offlineQueue = await loadOfflineOutbox();
     config.onQueueUpdated(this.offlineQueue);
 
@@ -162,14 +138,12 @@ export class RealtimeEmergencyStreamManager {
             )
           : 0;
 
-      // Hanya pakai snapshot cache jika lokasinya masih di kota yang sama (< 30 km dari GPS nyata)
       if (!realCoord || closestAmbKm <= 30) {
         this.cachedAmbulances = snapshot.ambulances;
         this.cachedHospitals = snapshot.hospitals;
       }
     }
 
-    // 2. Hubungkan WebSocket jika endpoint disediakan & berlangganan Supabase Realtime
     if (config.wsUrl && typeof WebSocket !== 'undefined') {
       this.connectWebSocket(config.wsUrl);
     }
@@ -182,7 +156,6 @@ export class RealtimeEmergencyStreamManager {
       });
     }
 
-    // 3. Bangun RxJS pipeline yang adaptif terhadap lifecycle (active vs background) & status offline
     const activeMs = config.activeIntervalMs ?? 5000;
     const backgroundMs = config.backgroundIntervalMs ?? 15000;
 
@@ -208,17 +181,12 @@ export class RealtimeEmergencyStreamManager {
         }
       });
 
-    // Emit sinkronisasi awal seketika
     const initialEvent = await this.processStreamTick(0);
     if (initialEvent) {
       config.onTelemetryReceived(initialEvent);
     }
   }
 
-  /**
-   * Memastikan data ambulans & RS selalu terjangkar ke kota/koordinat GPS nyata pengguna,
-   * bukan tertahan di koordinat default Jakarta saat awal boot.
-   */
   private shouldReanchorFacilities(userCoord: Coordinates): boolean {
     if (!this.hasAnchoredRealLocation || !this.lastAnchoredCoord) return true;
     if (calculateHaversineDistance(this.lastAnchoredCoord, userCoord) > 5) return true;
@@ -230,10 +198,6 @@ export class RealtimeEmergencyStreamManager {
     return minAmbDist > 30;
   }
 
-  /**
-   * Dipanggil segera ketika GPS pengguna berhasil dikunci atau berpindah kota,
-   * agar ambulans & RS sekitar langsung menyesuaikan kota pengguna (mis. Malang -> RS UMM).
-   */
   public async syncWithUserLocation(userCoord: Coordinates): Promise<void> {
     if (!this.config) return;
     if (!this.shouldReanchorFacilities(userCoord)) return;
@@ -269,10 +233,6 @@ export class RealtimeEmergencyStreamManager {
     });
   }
 
-  /**
-   * Mengambil data rumah sakit & ambulans dari Supabase lalu menggabungkan dengan
-   * OpenStreetMap + direktori lokal agar selalu lengkap dan terjangkar ke kota pengguna.
-   */
   private async hydrateWithSupabaseAndFallback(
     userCoord: Coordinates,
     osmHospitals: Hospital[],
@@ -286,7 +246,6 @@ export class RealtimeEmergencyStreamManager {
 
       if (supaHospitals.length > 0) {
         this.supabaseConnected = true;
-        // Gabungkan RS dari Supabase dengan hasil Overpass OSM lokal
         const combinedHosp: Hospital[] = [...supaHospitals];
         for (const osm of osmHospitals) {
           const exists = supaHospitals.some(
@@ -330,9 +289,6 @@ export class RealtimeEmergencyStreamManager {
     });
   }
 
-  /**
-   * Memproses satu siklus pembaruan data (Online Real-Time vs Graceful Offline Fallback)
-   */
   private async processStreamTick(tick: number): Promise<RealtimeTelemetryEvent | null> {
     if (!this.config) return null;
 
@@ -342,7 +298,6 @@ export class RealtimeEmergencyStreamManager {
       typeof navigator !== 'undefined' && navigator.onLine === false;
     const isOffline = this.offlineOverride$.getValue() || isBrowserOffline;
 
-    // Jika GPS nyata baru masuk atau masih jauh dari snapshot lama, jangkarkan ulang ke kota user
     if (realUserCoord && this.shouldReanchorFacilities(realUserCoord)) {
       this.hasAnchoredRealLocation = true;
       this.lastAnchoredCoord = realUserCoord;
@@ -353,7 +308,6 @@ export class RealtimeEmergencyStreamManager {
 
     if (isOffline) {
       this.updateStatus('OFFLINE_FALLBACK');
-      // Pastikan jarak Haversine tetap dihitung lokal secara akurat meski offline
       if (this.cachedAmbulances.length === 0 || this.cachedHospitals.length === 0) {
         const snapshot = await loadFacilitiesSnapshot();
         if (snapshot && (!realUserCoord || snapshot.ambulances.some((a) => calculateHaversineDistance(realUserCoord, a.location) <= 30))) {
@@ -369,20 +323,17 @@ export class RealtimeEmergencyStreamManager {
       );
     }
 
-    // Jika baru pulih dari offline, flush antrean event darurat terlebih dahulu
     if (this.connectionStatus$.getValue() !== 'ONLINE') {
       await this.flushOfflineQueue();
     }
 
     this.updateStatus('ONLINE');
 
-    // Pindai rumah sakit sekitar via Supabase + Overpass API pada tick awal / berkala
     if (realUserCoord && (tick === 0 || tick % 12 === 0)) {
       const osmHospitals = await scanLiveIndonesiaHospitalsAround(realUserCoord, 15000);
       await this.hydrateWithSupabaseAndFallback(realUserCoord, osmHospitals, false);
     }
 
-    // Evolusi telemetri real-time (atau menerima update dari WebSocket / Supabase)
     const evolved = evolveTelemetrySnapshot(
       this.cachedAmbulances,
       this.cachedHospitals,
@@ -394,7 +345,6 @@ export class RealtimeEmergencyStreamManager {
     this.cachedHospitals = evolved.hospitals;
 
     const now = Date.now();
-    // Hanya simpan snapshot ke cache persisten bila sudah terjangkar ke GPS nyata
     if (realUserCoord) {
       await saveFacilitiesSnapshot(evolved.ambulances, evolved.hospitals);
     }
@@ -493,9 +443,6 @@ export class RealtimeEmergencyStreamManager {
     }
   }
 
-  /**
-   * Mengubah mode simulasi offline / gangguan jaringan untuk Graceful Offline Fallback
-   */
   public async setOfflineSimulation(offline: boolean): Promise<void> {
     this.offlineOverride$.next(offline);
     if (offline) {
@@ -514,19 +461,14 @@ export class RealtimeEmergencyStreamManager {
     }
   }
 
-  /**
-   * Menangani transisi foreground / background (Background Task Processing)
-   */
   public async handleAppStateChange(nextState: AppLifecycleState): Promise<void> {
     this.lifecycleState$.next(nextState);
 
     if (nextState === 'background') {
-      // Simpan snapshot terakhir sebelum app masuk background
       if (this.cachedAmbulances.length > 0 || this.cachedHospitals.length > 0) {
         await saveFacilitiesSnapshot(this.cachedAmbulances, this.cachedHospitals);
       }
     } else if (nextState === 'active' && !this.offlineOverride$.getValue()) {
-      // Saat kembali ke foreground, segera flush antrean offline & resync
       await this.flushOfflineQueue();
       const evt = await this.processStreamTick(this.tickCounter + 1);
       if (evt) {
@@ -535,9 +477,6 @@ export class RealtimeEmergencyStreamManager {
     }
   }
 
-  /**
-   * Mengirim event darurat atau mengantrekannya ke Outbox Offline jika koneksi terputus
-   */
   public async dispatchEmergencyEvent(
     type: OfflineQueuedEvent['type'],
     payload: Record<string, unknown>
@@ -569,9 +508,6 @@ export class RealtimeEmergencyStreamManager {
     return { delivered: true, queued: false, eventId };
   }
 
-  /**
-   * Mengirim ulang seluruh event yang tertunda saat koneksi pulih
-   */
   public async flushOfflineQueue(): Promise<number> {
     if (this.offlineQueue.length === 0) return 0;
     if (this.offlineOverride$.getValue()) return 0;

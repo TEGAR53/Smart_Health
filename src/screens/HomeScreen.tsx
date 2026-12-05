@@ -1,9 +1,3 @@
-// ============================================================
-// src/screens/HomeScreen.tsx
-// Layar Beranda Utama (Production-Grade Medical Dashboard)
-// Mendukung Dynamic Dark Mode / Light Mode & Audio/Vibrate SOS Siren
-// ============================================================
-
 import React, { memo, useCallback, useMemo, useState } from 'react';
 import {
   View,
@@ -48,7 +42,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
 }) => {
   const [vaultModalVisible, setVaultModalVisible] = useState(false);
 
-  // Zustand State
   const userLocation = useAppStore((s) => s.userLocation);
   const nearestAmbulance = useAppStore((s) => s.nearestAmbulance);
   const nearestHospital = useAppStore((s) => s.nearestHospital);
@@ -58,7 +51,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
   const medicalProfile = useAppStore((s) => s.medicalProfile);
   const emergencyContacts = useAppStore((s) => s.emergencyContacts);
 
-  // Theme & Siren State
   const themeMode = useAppStore((s) => s.themeMode);
   const toggleThemeMode = useAppStore((s) => s.toggleThemeMode);
   const isSirenActive = useAppStore((s) => s.isSirenActive);
@@ -80,11 +72,9 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
   const handleOpenVault = useCallback(() => setVaultModalVisible(true), []);
   const handleCloseVault = useCallback(() => setVaultModalVisible(false), []);
 
-  // Toggle Sinyal Sirene / Getar SOS Lapangan
   const handleToggleSiren = useCallback(() => {
     toggleSiren();
     if (!isSirenActive) {
-      // Pola getar SOS berulang (3 pendek, 3 panjang, 3 pendek)
       Vibration.vibrate([0, 200, 150, 200, 150, 200, 400, 500, 200, 500, 200, 500, 400, 200, 150, 200, 150, 200], true);
       Alert.alert('🔊 ALARM SIRINE & GETAR SOS AKTIF', 'Perangkat membunyikan sinyal darurat visual & getar berulang untuk memandu regu penyelamat ke posisi Anda.');
     } else {
@@ -114,7 +104,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
       activatePanic();
       Vibration.vibrate([0, 250, 200, 250, 200, 500, 200, 500]);
 
-      // Pastikan data ambulans & RS disinkronkan ke lokasi GPS aktual (bukan cache kota lain)
       let localNearestAmb = nearestAmbulance;
       let localNearestHosp = nearestHospital;
       if (userLocation) {
@@ -193,7 +182,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
       edges={['top', 'left', 'right']}
       style={[styles.container, { backgroundColor: colors.background }]}
     >
-      {/* ── App Header ── */}
       <View style={[styles.header, { backgroundColor: colors.headerBg, borderBottomColor: colors.border }]}>
         <View style={styles.headerLeft}>
           <Text style={[styles.greeting, { color: colors.textSecondary }]}>
@@ -202,9 +190,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           <Text style={[styles.appTitle, { color: colors.primary }]}>Smart Health</Text>
         </View>
 
-        {/* Action Controls: Theme Switcher & Blood Badge */}
         <View style={styles.headerRight}>
-          {/* Toggle Sinyal Sirine Lapangan */}
           <TouchableOpacity
             style={[styles.sirenBtn, isSirenActive && styles.sirenBtnActive]}
             onPress={handleToggleSiren}
@@ -213,7 +199,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
             <Text style={styles.sirenBtnIcon}>{isSirenActive ? '🔊' : '📢'}</Text>
           </TouchableOpacity>
 
-          {/* Toggle Dark / Light Mode */}
           <TouchableOpacity
             style={[styles.themeBtn, { backgroundColor: colors.inputBg, borderColor: colors.border }]}
             onPress={toggleThemeMode}
@@ -222,7 +207,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
             <Text style={styles.themeBtnIcon}>{themeMode === 'dark' ? '☀️' : '🌙'}</Text>
           </TouchableOpacity>
 
-          {/* Badge Paspor Medis */}
           <TouchableOpacity
             style={[styles.profileBadge, { backgroundColor: themeMode === 'dark' ? '#3B1E22' : '#FFEBEE', borderColor: colors.primaryLight }]}
             onPress={handleOpenVault}
@@ -243,7 +227,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
-        {/* ── STATUS LOKASI GPS ── */}
         <View style={[styles.locationBar, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}>
           <Text style={styles.locationIcon}>📍</Text>
           <View style={styles.locationInfo}>
@@ -257,10 +240,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           <AnimatedRadarDot color="#22C55E" />
         </View>
 
-        {/* ── STATUS REAL-TIME PIPELINE & OFFLINE FALLBACK (M3) ── */}
         <RealtimeStatusBanner />
 
-        {/* ── HERO BANNER: ONE-TAP PANIC BUTTON (Responsive Landscape/Portrait) ── */}
         <View style={[
           styles.panicHeroCard,
           isLandscape && styles.panicHeroCardLandscape,
@@ -305,10 +286,8 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           </ReanimatedPanicPulse>
         </View>
 
-        {/* ── SHORTCUT MENU CEPAT (RESPONSIVE 2x2 PORTRAIT / 4x1 LANDSCAPE) ── */}
         <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Layanan Cepat Tanggap</Text>
         <View style={styles.menuGrid}>
-          {/* Menu 1: Peta Ambulans */}
           <AnimatedPressableScale
             style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={onNavigateToMap}
@@ -321,7 +300,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
             <Text style={[styles.menuActionTag, { color: colors.primary }]}>Buka Peta →</Text>
           </AnimatedPressableScale>
 
-          {/* Menu 2: Paspor Medis */}
           <AnimatedPressableScale
             style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={handleOpenVault}
@@ -334,7 +312,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
             <Text style={[styles.menuActionTag, { color: colors.secondary }]}>Kelola Data →</Text>
           </AnimatedPressableScale>
 
-          {/* Menu 3: Kontak Darurat */}
           <AnimatedPressableScale
             style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={handleOpenVault}
@@ -349,7 +326,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
             <Text style={[styles.menuActionTag, { color: colors.success }]}>Lihat Kontak →</Text>
           </AnimatedPressableScale>
 
-          {/* Menu 4: Panduan P3K */}
           <AnimatedPressableScale
             style={[styles.menuCard, { width: menuCardWidth, backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
             onPress={onNavigateToFirstAid}
@@ -363,7 +339,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           </AnimatedPressableScale>
         </View>
 
-        {/* ── HIGHLIGHT FASILITAS TERDEKAT SECARA REAL-TIME ── */}
         <View style={styles.liveRadarHeader}>
           <Text style={[styles.sectionHeading, { color: colors.textPrimary }]}>Faskes Siaga di Sekitar Anda</Text>
           <TouchableOpacity onPress={onNavigateToMap}>
@@ -371,16 +346,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           </TouchableOpacity>
         </View>
 
-        {/* ── PENCARIAN & FILTER REAKTIF RXJS (M3) ── */}
         <FacilitySearchPanel
           showResultsList={true}
           onSelectFacility={onNavigateToMap}
         />
 
-        {/* Skeleton Loader saat GPS / Stream Awal belum tersedia */}
         {isInitialRadarLoading && <FacilityCardSkeleton count={2} />}
 
-        {/* Card Ambulans Terdekat */}
         {nearestAmbulance ? (
           <TouchableOpacity
             style={[styles.facilityCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
@@ -410,7 +382,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           </TouchableOpacity>
         ) : null}
 
-        {/* Card RS Terdekat */}
         {nearestHospital ? (
           <TouchableOpacity
             style={[styles.facilityCard, { backgroundColor: colors.surfaceCard, borderColor: colors.border }]}
@@ -440,7 +411,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
           </TouchableOpacity>
         ) : null}
 
-        {/* ── CALL CENTER NASIONAL SATU KETUKAN ── */}
         <Text style={[styles.sectionHeading, { color: colors.textPrimary, marginTop: 24 }]}>Panggilan Darurat Langsung</Text>
         <View style={styles.quickDialRow}>
           <AnimatedPressableScale
@@ -467,7 +437,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = memo(({
         </View>
       </ScrollView>
 
-      {/* Modal Paspor Medis */}
       <MedicalVaultModal
         visible={vaultModalVisible}
         onClose={handleCloseVault}

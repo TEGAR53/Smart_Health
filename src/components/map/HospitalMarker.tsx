@@ -1,9 +1,3 @@
-// ============================================================
-// src/components/map/HospitalMarker.tsx
-// Custom Marker — Rumah Sakit Se-Indonesia (Readable Radar Pin)
-// Menampilkan ikon, label nama + jarak yang terbaca jelas, serta callout IGD.
-// ============================================================
-
 import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Marker, Callout, Circle } from 'react-native-maps';
@@ -19,14 +13,6 @@ interface HospitalMarkerProps {
   onPress?: (hospital: Hospital) => void;
 }
 
-/**
- * HospitalMarker — Custom marker untuk rumah sakit di peta.
- *
- * Fitur:
- * - Label pill ringkas (nama singkat + jarak) agar terbaca jelas di radar
- * - Lingkaran geofencing hanya untuk RS terpilih agar peta tidak tumpang tindih
- * - Mendukung Light & Dark Mode
- */
 const HospitalMarker = memo<HospitalMarkerProps>(
   ({
     hospital,
@@ -48,7 +34,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
 
     return (
       <>
-        {/* Lingkaran Geofencing — hanya ditampilkan untuk RS terpilih agar peta tetap bersih */}
         {showGeofence && isSelected && (
           <Circle
             center={hospital.location}
@@ -59,7 +44,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
           />
         )}
 
-        {/* Custom Marker */}
         <Marker
           coordinate={hospital.location}
           onPress={() => onPress?.(hospital)}
@@ -85,7 +69,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
               <Text style={styles.markerEmoji}>{facilityIcon}</Text>
             </View>
 
-            {/* Readable Pill Label */}
             <View
               style={[
                 styles.labelPill,
@@ -119,7 +102,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
             </View>
           </View>
 
-          {/* Callout Popup */}
           <Callout tooltip style={styles.callout}>
             <View
               style={[
@@ -139,7 +121,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
                 {hospital.city ? ` • ${hospital.city}` : ''}
               </Text>
 
-              {/* Badge Fasilitas */}
               <View style={styles.badgeRow}>
                 {hospital.hasICU && (
                   <View style={[styles.badge, { backgroundColor: colors.primary }]}>
@@ -158,7 +139,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
                 )}
               </View>
 
-              {/* Info Jarak & Bed */}
               <View style={styles.calloutRow}>
                 <Text style={[styles.calloutInfo, { color: colors.textPrimary }]}>
                   📍 {formatDistance(hospital.distanceKm)}
@@ -168,7 +148,6 @@ const HospitalMarker = memo<HospitalMarkerProps>(
                 </Text>
               </View>
 
-              {/* Nomor Darurat */}
               <Text style={[styles.emergencyPhone, { color: colors.primary }]}>
                 🚨 IGD: {hospital.emergencyPhone}
               </Text>

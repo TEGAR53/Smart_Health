@@ -1,12 +1,3 @@
-// ============================================================
-// src/components/ui/AnimatedInteractions.tsx
-// Komponen Mikro-Interaksi & Animasi Performa Tinggi (react-native-reanimated)
-// Milestone 4: Deliverable #2
-//
-// Seluruh animasi berjalan langsung di UI Thread via SharedValues & Worklets
-// untuk menjaga target 60 FPS tanpa membebani JS Thread.
-// ============================================================
-
 import React, { memo, useEffect, useMemo } from 'react';
 import {
   Pressable,
@@ -48,9 +39,6 @@ interface AnimatedPressableScaleProps {
   accessibilityRole?: 'button' | 'link' | 'none';
 }
 
-/**
- * Kartu / Tombol dengan efek spring scale halus saat ditekan (mikro-interaksi).
- */
 export const AnimatedPressableScale: React.FC<AnimatedPressableScaleProps> = memo(({
   children,
   onPress,
@@ -151,10 +139,6 @@ interface ReanimatedPanicPulseProps {
   children: React.ReactNode;
 }
 
-/**
- * Halo pulse darurat berbasis Reanimated di sekitar tombol SOS Panic.
- * Saat aktif memancarkan gelombang cepat; saat standby bernapas halus.
- */
 export const ReanimatedPanicPulse: React.FC<ReanimatedPanicPulseProps> = memo(({
   active,
   color,
@@ -231,9 +215,6 @@ interface AnimatedRadarDotProps {
   color: string;
 }
 
-/**
- * Titik indikator live radar dengan animasi detak real-time via Reanimated
- */
 export const AnimatedRadarDot: React.FC<AnimatedRadarDotProps> = memo(({ color }) => {
   const scale = useSharedValue(1);
   const opacity = useSharedValue(1);
@@ -286,9 +267,6 @@ interface FadeInCardProps {
   style?: StyleProp<ViewStyle>;
 }
 
-/**
- * Animasi masuk bertahap (staggered entrance) pada kartu konten
- */
 export const FadeInCard: React.FC<FadeInCardProps> = memo(({
   children,
   delayIndex = 0,

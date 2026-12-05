@@ -1,14 +1,3 @@
--- ============================================================
--- supabase/schema.sql
--- Skema Database PostgreSQL + Supabase Realtime + RLS Policies
--- Aplikasi: Smart Health — Tanggap Darurat Medis Se-Indonesia
---
--- CARA PAKAI:
--- 1. Buka Supabase Dashboard -> SQL Editor -> New Query
--- 2. Paste seluruh isi file ini lalu klik RUN
--- ============================================================
-
--- 1. TABEL RUMAH SAKIT SE-INDONESIA
 CREATE TABLE IF NOT EXISTS public.hospitals (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -26,7 +15,6 @@ CREATE TABLE IF NOT EXISTS public.hospitals (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 2. TABEL UNIT AMBULANS REAL-TIME
 CREATE TABLE IF NOT EXISTS public.ambulances (
   id TEXT PRIMARY KEY,
   plate_number TEXT NOT NULL,
@@ -40,7 +28,6 @@ CREATE TABLE IF NOT EXISTS public.ambulances (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 3. TABEL DISPATCH SINYAL DARURAT SOS (PANIC BUTTON)
 CREATE TABLE IF NOT EXISTS public.sos_dispatches (
   id TEXT PRIMARY KEY,
   event_type TEXT NOT NULL DEFAULT 'PANIC_DISPATCH',
@@ -53,12 +40,10 @@ CREATE TABLE IF NOT EXISTS public.sos_dispatches (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
--- 4. AKTIFKAN ROW LEVEL SECURITY (RLS)
 ALTER TABLE public.hospitals ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.ambulances ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.sos_dispatches ENABLE ROW LEVEL SECURITY;
 
--- Policy Baca Publik (agar masyarakat seluruh Indonesia bisa melihat radar RS & ambulans)
 DROP POLICY IF EXISTS "Public read hospitals" ON public.hospitals;
 CREATE POLICY "Public read hospitals"
   ON public.hospitals FOR SELECT
@@ -71,7 +56,6 @@ CREATE POLICY "Public read ambulances"
   TO anon, authenticated
   USING (true);
 
--- Policy SOS Dispatch (masyarakat bisa mengirim sinyal darurat SOS & membaca status)
 DROP POLICY IF EXISTS "Public insert sos_dispatches" ON public.sos_dispatches;
 CREATE POLICY "Public insert sos_dispatches"
   ON public.sos_dispatches FOR INSERT
@@ -84,7 +68,6 @@ CREATE POLICY "Public read sos_dispatches"
   TO anon, authenticated
   USING (true);
 
--- 5. AKTIFKAN SUPABASE REALTIME UNTUK TABEL RADAR & SOS
 DO $$
 BEGIN
   IF NOT EXISTS (
@@ -109,7 +92,6 @@ BEGIN
   END IF;
 END $$;
 
--- 6. SEED DATA RUMAH SAKIT NYATA SE-INDONESIA (TERMASUK RS UMM MALANG)
 INSERT INTO public.hospitals (
   id, name, short_name, address, city, province, latitude, longitude, phone, emergency_phone, available_beds, has_icu, has_trauma_center
 ) VALUES
@@ -154,7 +136,6 @@ ON CONFLICT (id) DO UPDATE SET
   has_trauma_center = EXCLUDED.has_trauma_center,
   updated_at = NOW();
 
--- 7. SEED DATA AMBULANS SIAGA (MALANG & NASIONAL)
 INSERT INTO public.ambulances (
   id, plate_number, driver_name, status, latitude, longitude, hospital_id, hospital_name, phone_number
 ) VALUES
@@ -168,11 +149,6 @@ ON CONFLICT (id) DO UPDATE SET
   latitude = EXCLUDED.latitude,
   longitude = EXCLUDED.longitude,
   updated_at = NOW();
-
--- ============================================================
--- 8. TABEL BACKUP REKAM MEDIS & KONTAK DARURAT (DILINDUNGI RLS KETAT)
--- Hanya pemilik akun (auth.uid() = user_id) yang boleh membaca/mengubah!
--- ============================================================
 
 CREATE TABLE IF NOT EXISTS public.medical_profiles (
   user_id UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
@@ -215,4 +191,5 @@ CREATE POLICY "Users manage own emergency contacts"
   TO authenticated
   USING (auth.uid() = user_id)
   WITH CHECK (auth.uid() = user_id);
+
 

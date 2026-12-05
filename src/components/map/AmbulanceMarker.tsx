@@ -1,9 +1,3 @@
-// ============================================================
-// src/components/map/AmbulanceMarker.tsx
-// Custom Marker — Ambulans Real-Time
-// Mendukung label ETA ringkas & tema Light/Dark Mode
-// ============================================================
-
 import React, { memo } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Marker, Callout } from 'react-native-maps';

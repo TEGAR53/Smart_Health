@@ -1,15 +1,3 @@
-// ============================================================
-// src/services/reactiveSearchPipeline.ts
-// RxJS Reactive Search & Filter Pipeline
-// Milestone 3: Deliverable #1
-//
-// Menggunakan operator RxJS tingkat lanjut:
-// - debounceTime: menunda eksekusi saat user masih mengetik
-// - distinctUntilChanged: menghindari pemrosesan query/filter identik berulang
-// - switchMap: membatalkan request pencarian lama secara otomatis jika input baru masuk
-// - catchError: menjaga stream tetap hidup meski terjadi error tak terduga
-// ============================================================
-
 import { Observable, of } from 'rxjs';
 import {
   catchError,
@@ -38,10 +26,6 @@ export interface SearchPipelineOptions {
   getDataSource: () => SearchDataSource;
 }
 
-/**
- * Melakukan penyaringan sinkron terhadap daftar ambulans & rumah sakit
- * berdasarkan kata kunci pencarian dan filter kategori.
- */
 export function filterFacilitiesSync(
   normalizedQuery: string,
   filter: FacilityFilterType,
@@ -72,7 +56,6 @@ export function filterFacilitiesSync(
     );
   });
 
-  // Terapkan filter kategori spesifik
   switch (filter) {
     case 'AVAILABLE_AMBULANCE':
       filteredAmbulances = filteredAmbulances.filter((a) => a.status === 'AVAILABLE');
@@ -102,10 +85,6 @@ export function filterFacilitiesSync(
   };
 }
 
-/**
- * Membungkus pencarian asinkron ke dalam Observable yang dapat dibatalkan (cancellable)
- * oleh operator `switchMap` ketika pengguna mengetik query baru.
- */
 export function searchFacilitiesAsync$(
   normalizedQuery: string,
   filter: FacilityFilterType,
@@ -124,17 +103,12 @@ export function searchFacilitiesAsync$(
       }
     }, delayMs);
 
-    // Teardown logic: dijalankan otomatis oleh switchMap saat query baru masuk
     return () => {
       clearTimeout(timer);
     };
   });
 }
 
-/**
- * Membangun RxJS Pipeline lengkap untuk fitur pencarian & filter fasilitas darurat:
- * input$ -> map(trim/lowercase) -> debounceTime -> distinctUntilChanged -> switchMap -> catchError
- */
 export function createFacilitySearchPipeline(
   input$: Observable<SearchQueryPayload>,
   options: SearchPipelineOptions
@@ -157,7 +131,6 @@ export function createFacilitySearchPipeline(
     switchMap(({ query, filter }) =>
       searchFacilitiesAsync$(query, filter, getDataSource, simulatedLatencyMs).pipe(
         catchError(() => {
-          // Graceful fallback jika terjadi kesalahan saat pencarian asinkron
           const fallbackSource = getDataSource();
           return of(filterFacilitiesSync(query, filter, { ...fallbackSource, isOffline: true }));
         })

@@ -1,12 +1,3 @@
-// ============================================================
-// src/components/ui/AppErrorBoundary.tsx
-// Global React Error Boundary — Smart Health Emergency Response
-// Milestone 5: Architect's Audit Protocol — Check 1 & Check 2
-//
-// Menjaga agar aplikasi tidak berhenti total (white-screen) bila terjadi
-// error render tak terduga, dengan menyediakan tombol Pulihkan & Panggil 119.
-// ============================================================
-
 import React from 'react';
 import {
   View,

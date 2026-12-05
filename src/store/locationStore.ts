@@ -1,13 +1,3 @@
-// ============================================================
-// src/store/locationStore.ts
-// Zustand UDF Store — Terpadu (Milestone 1 + Milestone 2)
-//
-// Prinsip Zustand UDF:
-// 1. Single Source of Truth
-// 2. Precision Selectors (cegah unnecessary re-renders)
-// 3. Immutability (no direct state mutation)
-// ============================================================
-
 import { create } from 'zustand';
 import {
   AppState,
@@ -26,7 +16,6 @@ import {
 } from '../types';
 
 export const useAppStore = create<AppState>((set) => ({
-  // ── Initial State M1 (LBS & Mapping) ───────────────────────
   userLocation: null,
   trackingMode: 'IDLE',
   isTracking: false,
@@ -38,14 +27,12 @@ export const useAppStore = create<AppState>((set) => ({
   isPanicActive: false,
   panicTimestamp: null,
 
-  // ── Initial State M2 (Secure & Scoped Storage) ────────────
   medicalProfile: null,
   emergencyContacts: [],
   medicalDocuments: [],
   isSecurityUnlocked: true,
   isStorageLoading: false,
 
-  // ── Initial State M3 (Real-Time Pipeline & Offline Fallback) ─
   connectionStatus: 'ONLINE',
   isSimulatedOffline: false,
   lastSyncedAt: null,
@@ -55,15 +42,12 @@ export const useAppStore = create<AppState>((set) => ({
   activeFilter: 'ALL',
   appLifecycleState: 'active',
 
-  // ── Initial State Theme & Emergency Signal ────────────────
   themeMode: 'light',
   isSirenActive: false,
 
-  // ── Initial State Cloud Backup Opsional ───────────────────
   cloudUser: null,
   lastCloudBackupAt: null,
 
-  // ── Actions M1 ─────────────────────────────────────────────
   setUserLocation: (location: UserLocation) =>
     set((state) => ({
       userLocation: location,
@@ -106,7 +90,6 @@ export const useAppStore = create<AppState>((set) => ({
       trackingMode: 'NORMAL',
     }),
 
-  // ── Actions M2 ─────────────────────────────────────────────
   setMedicalProfile: (profile: MedicalProfile | null) =>
     set({ medicalProfile: profile }),
 
@@ -142,7 +125,6 @@ export const useAppStore = create<AppState>((set) => ({
   setStorageLoading: (loading: boolean) =>
     set({ isStorageLoading: loading }),
 
-  // ── Actions M3 (Real-Time Pipeline & Offline Fallback) ─────
   setConnectionStatus: (status: RealtimeConnectionStatus) =>
     set({ connectionStatus: status }),
 
@@ -180,7 +162,6 @@ export const useAppStore = create<AppState>((set) => ({
   setAppLifecycleState: (lifecycle: AppLifecycleState) =>
     set({ appLifecycleState: lifecycle }),
 
-  // ── Actions Theme & Emergency Signal ─────────────────────
   toggleThemeMode: () =>
     set((state) => ({
       themeMode: state.themeMode === 'light' ? 'dark' : 'light',
@@ -192,17 +173,14 @@ export const useAppStore = create<AppState>((set) => ({
   toggleSiren: () =>
     set((state) => ({ isSirenActive: !state.isSirenActive })),
 
-  // ── Actions Cloud Backup Opsional ─────────────────────────
   setCloudUser: (user: CloudAuthUser | null) => set({ cloudUser: user }),
 
   setLastCloudBackupAt: (timestamp: number | null) =>
     set({ lastCloudBackupAt: timestamp }),
 }));
 
-// Backward compatibility alias
 export const useLocationStore = useAppStore;
 
-// ── Precision Selectors ──────────────────────────────────────
 export const selectUserLocation = (state: AppState) => state.userLocation;
 export const selectTrackingMode = (state: AppState) => state.trackingMode;
 export const selectIsTracking = (state: AppState) => state.isTracking;
@@ -213,14 +191,12 @@ export const selectNearbyHospitals = (state: AppState) => state.nearbyHospitals;
 export const selectNearestHospital = (state: AppState) => state.nearestHospital;
 export const selectLocationError = (state: AppState) => state.locationError;
 
-// Selectors M2
 export const selectMedicalProfile = (state: AppState) => state.medicalProfile;
 export const selectEmergencyContacts = (state: AppState) => state.emergencyContacts;
 export const selectMedicalDocuments = (state: AppState) => state.medicalDocuments;
 export const selectIsSecurityUnlocked = (state: AppState) => state.isSecurityUnlocked;
 export const selectIsStorageLoading = (state: AppState) => state.isStorageLoading;
 
-// Selectors M3
 export const selectConnectionStatus = (state: AppState) => state.connectionStatus;
 export const selectIsSimulatedOffline = (state: AppState) => state.isSimulatedOffline;
 export const selectLastSyncedAt = (state: AppState) => state.lastSyncedAt;

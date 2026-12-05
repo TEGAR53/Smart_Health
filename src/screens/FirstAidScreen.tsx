@@ -1,9 +1,3 @@
-// ============================================================
-// src/screens/FirstAidScreen.tsx
-// Layar Panduan Pertolongan Pertama Pada Kecelakaan (P3K)
-// Mendukung Dynamic Light & Dark Mode
-// ============================================================
-
 import React, { memo, useMemo, useState } from 'react';
 import {
   View,
@@ -111,7 +105,6 @@ export const FirstAidScreen: React.FC = memo(() => {
         <Text style={[styles.subtitle, { color: colors.textSecondary }]}>Instruksi medis darurat saat menunggu ambulans tiba</Text>
       </View>
 
-      {/* Category Horizontal Chips */}
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
@@ -143,7 +136,6 @@ export const FirstAidScreen: React.FC = memo(() => {
         })}
       </ScrollView>
 
-      {/* Guide Detail Card */}
       <ScrollView
         style={styles.detailScroll}
         contentContainerStyle={[styles.detailContent, { paddingHorizontal: horizontalPadding }]}
@@ -161,7 +153,6 @@ export const FirstAidScreen: React.FC = memo(() => {
           </View>
         </View>
 
-        {/* Warning Box */}
         <View style={[
           styles.warningBox,
           {
@@ -175,7 +166,6 @@ export const FirstAidScreen: React.FC = memo(() => {
           </Text>
         </View>
 
-        {/* Steps (1 kolom di Portrait, 2 kolom responsif di Landscape/Tablet) */}
         <Text style={[styles.stepsHeading, { color: colors.textPrimary }]}>Langkah Penanganan Lapangan:</Text>
         <View style={isLandscape ? styles.stepsGridLandscape : undefined}>
           {selectedGuide.steps.map((step, idx) => (

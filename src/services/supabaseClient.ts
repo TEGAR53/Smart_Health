@@ -1,14 +1,3 @@
-// ============================================================
-// src/services/supabaseClient.ts
-// Klien Supabase & Integrasi Real-Time Database Se-Indonesia
-//
-// Menangani:
-// - Pembacaan tabel public.hospitals & public.ambulances dari Supabase
-// - Subscription Supabase Realtime (postgres_changes)
-// - Pengiriman sinyal SOS Panic (disertai ringkasan medis aman TANPA NIK)
-// - Login/Register Opsional (Supabase Auth) & Cloud Backup/Restore (RLS)
-// ============================================================
-
 import { createClient, RealtimeChannel, SupabaseClient } from '@supabase/supabase-js';
 import {
   AmbulanceStatus,
@@ -132,10 +121,6 @@ export function getSupabaseClient(): SupabaseClient | null {
   return supabaseInstance;
 }
 
-/**
- * Membangun ringkasan medis darurat untuk SOS Dispatch
- * (Mengirimkan golongan darah, alergi, dan riwayat penyakit SAJA — TANPA NIK demi privasi warga).
- */
 export function buildSafeSosMedicalSummary(
   profile: MedicalProfile | null
 ): EmergencyMedicalSummary | null {
@@ -151,9 +136,6 @@ export function buildSafeSosMedicalSummary(
   };
 }
 
-/**
- * Mengambil seluruh data rumah sakit Indonesia dari Supabase PostgreSQL
- */
 export async function fetchHospitalsFromSupabase(
   userLocation: Coordinates
 ): Promise<Hospital[]> {
@@ -206,9 +188,6 @@ export async function fetchHospitalsFromSupabase(
   }
 }
 
-/**
- * Mengambil unit ambulans aktif dari Supabase PostgreSQL
- */
 export async function fetchAmbulancesFromSupabase(
   userLocation: Coordinates
 ): Promise<AmbulanceUnit[]> {
@@ -251,9 +230,6 @@ export async function fetchAmbulancesFromSupabase(
   }
 }
 
-/**
- * Mengirim sinyal SOS darurat (termasuk ringkasan medis aman tanpa NIK) ke Supabase
- */
 export async function submitSosDispatchToSupabase(
   eventId: string,
   eventType: OfflineQueuedEvent['type'],
@@ -287,9 +263,6 @@ export async function submitSosDispatchToSupabase(
   }
 }
 
-/**
- * Berlangganan pembaruan Supabase Realtime pada tabel hospitals dan ambulances.
- */
 export function subscribeSupabaseRealtime(
   onDatabaseChange: (table: 'hospitals' | 'ambulances') => void
 ): () => void {
@@ -314,10 +287,6 @@ export function subscribeSupabaseRealtime(
     void client.removeChannel(channel);
   };
 }
-
-// ------------------------------------------------------------
-// SUPABASE AUTH & RLS CLOUD BACKUP (OPSIONAL UNTUK WARGA)
-// ------------------------------------------------------------
 
 export async function signUpWithSupabase(
   email: string,
@@ -424,9 +393,6 @@ export async function getCurrentSupabaseUser(): Promise<CloudAuthUser | null> {
   }
 }
 
-/**
- * Backup Rekam Medis & Kontak Darurat ke tabel terlindung RLS Supabase
- */
 export async function backupMedicalDataToSupabase(
   userId: string,
   profile: MedicalProfile | null,
@@ -463,7 +429,6 @@ export async function backupMedicalDataToSupabase(
       }
     }
 
-    // Sinkronkan kontak darurat user
     const { error: deleteErr } = await client
       .from('emergency_contacts')
       .delete()
@@ -498,9 +463,6 @@ export async function backupMedicalDataToSupabase(
   }
 }
 
-/**
- * Memulihkan (Restore) Rekam Medis & Kontak Darurat dari Supabase ke perangkat
- */
 export async function restoreMedicalDataFromSupabase(
   userId: string
 ): Promise<{

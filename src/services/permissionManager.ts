@@ -1,13 +1,3 @@
-// ============================================================
-// src/services/permissionManager.ts
-// Just-In-Time Runtime Permission Flow
-// Milestone 2: Deliverable #3 (Kamera / Lokasi / Storage)
-//
-// Menerapkan prinsip privasi & kepatuhan:
-// Izin tidak diminta saat startup aplikasi, melainkan hanya tepat saat fitur
-// yang membutuhkan izin tersebut akan digunakan (Just-In-Time).
-// ============================================================
-
 import * as Location from 'expo-location';
 import * as ImagePicker from 'expo-image-picker';
 import { Alert, Linking, Platform } from 'react-native';
@@ -37,9 +27,6 @@ const PERMISSION_CONFIG: Record<PermissionCategory, PermissionPromptOptions> = {
   },
 };
 
-/**
- * Memeriksa status izin saat ini tanpa memicu dialog sistem
- */
 export async function checkPermissionStatus(category: PermissionCategory): Promise<PermissionStatusDetail> {
   if (Platform.OS === 'web') {
     return { granted: true, canAskAgain: true, status: 'granted' };
@@ -78,9 +65,6 @@ export async function checkPermissionStatus(category: PermissionCategory): Promi
   }
 }
 
-/**
- * Meminta izin runtime berbasis Just-In-Time (JIT) dengan penjelasan konteks pengguna
- */
 export async function requestJustInTimePermission(category: PermissionCategory): Promise<boolean> {
   if (Platform.OS === 'web') return true;
 
@@ -89,7 +73,6 @@ export async function requestJustInTimePermission(category: PermissionCategory):
 
   const config = PERMISSION_CONFIG[category];
 
-  // Jika izin ditolak permanen (canAskAgain = false)
   if (!current.canAskAgain && current.status === 'denied') {
     Alert.alert(
       config.title,

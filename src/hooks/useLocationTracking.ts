@@ -1,15 +1,3 @@
-// ============================================================
-// src/hooks/useLocationTracking.ts
-// Custom Hook — useLocationTracking (Adaptive distanceInterval)
-// Milestone 1: Deliverable #2
-//
-// Hook ini mengelola siklus hidup tracking lokasi pengguna:
-// - Meminta izin lokasi (Just-In-Time)
-// - Memulai/menghentikan subscription expo-location
-// - distanceInterval adaptif berdasarkan TrackingMode
-// - Cleanup sempurna saat unmount (Zero Memory Leak)
-// ============================================================
-
 import { useEffect, useCallback, useRef } from 'react';
 import * as Location from 'expo-location';
 import {
@@ -25,20 +13,7 @@ import {
 } from '../store/locationStore';
 import { getMockAmbulances, getMockHospitals } from '../utils/mockData';
 
-/**
- * useLocationTracking
- *
- * Custom hook yang mengintegrasikan expo-location dengan Zustand store.
- * Menerapkan distanceInterval adaptif:
- *   - IDLE      → 50m interval (hemat baterai)
- *   - NORMAL    → 10m interval (penggunaan normal)
- *   - EMERGENCY → 1m interval (presisi maksimal saat darurat)
- *
- * @returns Object berisi fungsi untuk memulai/menghentikan tracking
- *          dan status permission.
- */
 const useLocationTracking = () => {
-  // ── Ambil state & actions dari Zustand store (Precision Selectors) ──
   const setUserLocation = useLocationStore((s) => s.setUserLocation);
   const setIsTracking = useLocationStore((s) => s.setIsTracking);
   const setLocationError = useLocationStore((s) => s.setLocationError);
@@ -47,14 +22,8 @@ const useLocationTracking = () => {
   const trackingMode = useLocationStore(selectTrackingMode);
   const isPanicActive = useLocationStore(selectIsPanicActive);
 
-  // ── Ref untuk menyimpan subscription (penting untuk cleanup) ──
-  // Menggunakan ref agar tidak memicu re-render saat subscription berubah.
   const locationSubscriptionRef = useRef<Location.LocationSubscription | null>(null);
 
-  /**
-   * Meminta izin lokasi dari pengguna (Just-In-Time Permission).
-   * @returns true jika izin diberikan, false jika ditolak.
-   */
   const requestLocationPermission = useCallback(async (): Promise<boolean> => {
     try {
       const { status: foregroundStatus } =
@@ -74,11 +43,6 @@ const useLocationTracking = () => {
     }
   }, [setLocationError]);
 
-  /**
-   * Menghentikan tracking dan membersihkan subscription.
-   * Dipanggil saat komponen unmount atau mode berubah.
-   * WAJIB dipanggil untuk mencegah memory leak.
-   */
   const stopTracking = useCallback(() => {
     if (locationSubscriptionRef.current) {
       locationSubscriptionRef.current.remove();
@@ -87,15 +51,8 @@ const useLocationTracking = () => {
     setIsTracking(false);
   }, [setIsTracking]);
 
-  /**
-   * Memulai tracking lokasi dengan distanceInterval adaptif.
-   * Subscription disimpan di ref untuk cleanup yang aman.
-   *
-   * @param mode - Mode tracking yang menentukan akurasi & interval
-   */
   const startTracking = useCallback(
     async (mode: TrackingMode = 'NORMAL') => {
-      // Hentikan tracking sebelumnya jika ada (hindari duplikasi)
       stopTracking();
 
       const hasPermission = await requestLocationPermission();
@@ -105,7 +62,6 @@ const useLocationTracking = () => {
         setIsTracking(true);
         setLocationError(null);
 
-        // Coba ambil lokasi terakhir yang diketahui seketika (<20ms) agar UI tidak fallback ke kota lain
         const lastKnown = await Location.getLastKnownPositionAsync();
         if (lastKnown) {
           const fastLocation: UserLocation = {
@@ -123,7 +79,6 @@ const useLocationTracking = () => {
           setNearbyHospitals(getMockHospitals(fastLocation));
         }
 
-        // Dapatkan lokasi presisi terkini
         const initialPosition = await Location.getCurrentPositionAsync({
           accuracy: Location.Accuracy.Balanced,
         });
@@ -141,11 +96,9 @@ const useLocationTracking = () => {
 
         setUserLocation(initialLocation);
 
-        // Update data ambulans & rumah sakit berdasarkan lokasi awal
         setNearbyAmbulances(getMockAmbulances(initialLocation));
         setNearbyHospitals(getMockHospitals(initialLocation));
 
-        // Konfigurasi akurasi berdasarkan mode tracking
         const accuracy =
           mode === 'EMERGENCY'
             ? Location.Accuracy.BestForNavigation
@@ -153,8 +106,6 @@ const useLocationTracking = () => {
             ? Location.Accuracy.High
             : Location.Accuracy.Balanced;
 
-        // Mulai subscription lokasi dengan distanceInterval adaptif
-        // Ini adalah subscription yang harus di-cleanup saat unmount
         locationSubscriptionRef.current = await Location.watchPositionAsync(
           {
             accuracy,
@@ -173,11 +124,8 @@ const useLocationTracking = () => {
               timestamp: position.timestamp,
             };
 
-            // Update store lokasi
             setUserLocation(newLocation);
 
-            // Update ambulans & rumah sakit terdekat berdasarkan lokasi baru
-            // (hanya update setiap perubahan lokasi untuk efisiensi)
             setNearbyAmbulances(getMockAmbulances(newLocation));
             setNearbyHospitals(getMockHospitals(newLocation));
           }
@@ -200,9 +148,6 @@ const useLocationTracking = () => {
     ]
   );
 
-  // ── Efek: Restart tracking saat mode berubah ──────────────
-  // Ketika trackingMode berubah (mis. NORMAL → EMERGENCY saat panic),
-  // restart subscription dengan distanceInterval yang sesuai.
   useEffect(() => {
     if (trackingMode !== 'IDLE') {
       startTracking(trackingMode);
@@ -210,14 +155,10 @@ const useLocationTracking = () => {
       stopTracking();
     }
 
-    // Cleanup: hentikan subscription saat komponen unmount
-    // atau sebelum efek ini dijalankan ulang
     return () => {
       stopTracking();
     };
   }, [trackingMode]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Note: startTracking & stopTracking sengaja tidak dimasukkan
-  // ke deps array untuk menghindari infinite loop.
 
   return {
     startTracking,

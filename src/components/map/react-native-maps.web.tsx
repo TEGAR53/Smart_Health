@@ -1,9 +1,3 @@
-// ============================================================
-// src/components/map/react-native-maps.web.tsx
-// Web Shim untuk react-native-maps
-// Memungkinkan aplikasi berjalan di browser tanpa native crash
-// ============================================================
-
 import React from 'react';
 import { View, StyleSheet, ViewProps } from 'react-native';
 

@@ -1,9 +1,3 @@
-// ============================================================
-// src/constants/index.ts
-// Konstanta Global & Theme Palette — Smart Health Emergency Response
-// Mendukung Light Mode & Dark Mode Kelas Produksi
-// ============================================================
-
 import { Coordinates } from '../types';
 
 export type ThemeMode = 'light' | 'dark';
@@ -31,7 +25,6 @@ export interface ThemeColors {
   headerBg: string;
 }
 
-/** Tema Terang (Light Mode) */
 export const LIGHT_THEME: ThemeColors = {
   primary: '#E53935',
   primaryDark: '#B71C1C',
@@ -55,7 +48,6 @@ export const LIGHT_THEME: ThemeColors = {
   headerBg: '#FFFFFF',
 };
 
-/** Tema Gelap (Dark Mode - Mengurangi silau saat malam/darurat) */
 export const DARK_THEME: ThemeColors = {
   primary: '#EF5350',
   primaryDark: '#D32F2F',
@@ -79,17 +71,14 @@ export const DARK_THEME: ThemeColors = {
   headerBg: '#1E293B',
 };
 
-// Default backwards compatibility
 export const COLORS = LIGHT_THEME;
 
-/** Konfigurasi radius geofencing (kilometer) */
 export const GEOFENCE_CONFIG = {
   HOSPITAL_ALERT_RADIUS_KM: 5,
   EMERGENCY_ZONE_RADIUS_KM: 2,
   AMBULANCE_SEARCH_RADIUS_KM: 10,
 } as const;
 
-/** Konfigurasi peta default */
 export const MAP_CONFIG = {
   DEFAULT_DELTA: {
     latitudeDelta: 0.05,
@@ -105,7 +94,6 @@ export const MAP_CONFIG = {
   } as Coordinates,
 } as const;
 
-/** Nomor darurat nasional */
 export const EMERGENCY_NUMBERS = {
   AMBULANCE: '119',
   POLICE: '110',
@@ -114,7 +102,6 @@ export const EMERGENCY_NUMBERS = {
   BPBD: '117',
 } as const;
 
-/** Pesan UI */
 export const MESSAGES = {
   LOCATION_PERMISSION_DENIED:
     'Izin lokasi diperlukan untuk menemukan layanan darurat terdekat. Aktifkan di Pengaturan.',

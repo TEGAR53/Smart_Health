@@ -1,11 +1,3 @@
-// ============================================================
-// __tests__/milestone5.test.ts
-// Audit & Unit Tests — Milestone 5: Refactoring, 16ms Mandate & Memory Leak Audit
-// Deliverables:
-// 1. Architect's Audit Protocol (Error Handling, Graceful Fallbacks, Zero Memory Leak)
-// 2. 16-Millisecond Mandate Profiling (React.memo, useMemo, useCallback)
-// ============================================================
-
 import { Subject } from 'rxjs';
 import {
   classifyAppError,
@@ -41,7 +33,6 @@ import { MAP_CONFIG } from '../src/constants';
 const REACT_MEMO_TYPE = Symbol.for('react.memo');
 
 describe('Milestone 5: Architect Audit Protocol & 16-Millisecond Mandate', () => {
-  // ── Check 1: Explicit Error Handling & ErrorBoundary ──────────
   describe('Check 1: Explicit Error Handling & ErrorBoundary', () => {
     it('mengklasifikasikan jenis error tanpa membocorkan raw stack/detail internal', () => {
       expect(classifyAppError(new Error('Network request failed')).category).toBe('NETWORK');
@@ -74,7 +65,6 @@ describe('Milestone 5: Architect Audit Protocol & 16-Millisecond Mandate', () =>
     });
   });
 
-  // ── Check 3: Unsubscribe & Cleanup (Zero Memory Leak) ─────────
   describe('Check 3: Unsubscribe & Zero Memory Leak Verification', () => {
     it('membatalkan timer pencarian RxJS seketika saat unsubscribe dipanggil', async () => {
       const input$ = new Subject<SearchQueryPayload>();
@@ -93,7 +83,7 @@ describe('Milestone 5: Architect Audit Protocol & 16-Millisecond Mandate', () =>
       });
 
       input$.next({ query: 'umm', filter: 'ALL' });
-      sub.unsubscribe(); // Cleanup sebelum debounce & async selesai
+      sub.unsubscribe();
       input$.complete();
 
       await new Promise((r) => setTimeout(r, 150));
@@ -115,7 +105,6 @@ describe('Milestone 5: Architect Audit Protocol & 16-Millisecond Mandate', () =>
     });
   });
 
-  // ── 16-Millisecond Mandate: Selective Memoization Audit ───────
   describe('16-Millisecond Mandate: React.memo & Rendering Optimization', () => {
     it('membungkus marker peta, komponen animasi, skeleton, dan layar utama dengan React.memo', () => {
       const memoizedComponents = [

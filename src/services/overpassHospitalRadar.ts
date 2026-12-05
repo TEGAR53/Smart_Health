@@ -1,12 +1,3 @@
-// ============================================================
-// src/services/overpassHospitalRadar.ts
-// Layanan Radar Rumah Sakit Real-Time Se-Indonesia (OpenStreetMap Overpass API)
-//
-// Memindai rumah sakit nyata di sekitar posisi GPS pengguna di seluruh
-// wilayah Indonesia menggunakan data OpenStreetMap, dengan cache spasial
-// dan Graceful Offline Fallback ke direktori nasional lokal.
-// ============================================================
-
 import { Coordinates, Hospital } from '../types';
 import { calculateHaversineDistance, isInsideGeofence } from '../utils/haversine';
 import { GEOFENCE_CONFIG } from '../constants';
@@ -25,13 +16,10 @@ interface RadarFetchCache {
   hospitals: Hospital[];
 }
 
-const CACHE_TTL_MS = 3 * 60 * 1000; // 3 menit cache radar per area
-const CACHE_MOVE_THRESHOLD_KM = 2.0; // Re-scan jika user berpindah > 2 km
+const CACHE_TTL_MS = 3 * 60 * 1000;
+const CACHE_MOVE_THRESHOLD_KM = 2.0;
 let lastRadarCache: RadarFetchCache | null = null;
 
-/**
- * Membuat nama singkat yang mudah dibaca di pin radar peta
- */
 export function buildShortHospitalName(fullName: string): string {
   const cleaned = fullName
     .replace(/Rumah Sakit Universitas Muhammadiyah Malang/i, 'RS UMM')
@@ -45,10 +33,6 @@ export function buildShortHospitalName(fullName: string): string {
   return `${cleaned.slice(0, 16).trim()}…`;
 }
 
-/**
- * Memindai rumah sakit nyata di sekitar koordinat user menggunakan OpenStreetMap Overpass API.
- * Jika offline atau timeout, mengembalikan array kosong tanpa throw agar app tetap berjalan mulus.
- */
 export async function scanLiveIndonesiaHospitalsAround(
   userLocation: Coordinates,
   radiusMeters: number = 15000,
@@ -58,7 +42,6 @@ export async function scanLiveIndonesiaHospitalsAround(
     return lastRadarCache?.hospitals ?? [];
   }
 
-  // Gunakan cache jika user belum bergerak jauh dan cache masih segar
   if (!forceRefresh && lastRadarCache) {
     const movedKm = calculateHaversineDistance(userLocation, lastRadarCache.coord);
     const ageMs = Date.now() - lastRadarCache.fetchedAt;
@@ -153,7 +136,6 @@ out center 25;
 
     return hospitals;
   } catch {
-    // Graceful fallback: jangan crash bila Overpass offline/timeout
     return lastRadarCache?.hospitals ?? [];
   } finally {
     if (timeoutId) clearTimeout(timeoutId);

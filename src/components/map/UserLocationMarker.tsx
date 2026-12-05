@@ -1,9 +1,3 @@
-// ============================================================
-// src/components/map/UserLocationMarker.tsx
-// Custom Marker — Lokasi Pengguna (dengan animasi pulse darurat)
-// Milestone 1: Deliverable #3
-// ============================================================
-
 import React, { memo, useEffect, useRef } from 'react';
 import { View, StyleSheet, Animated } from 'react-native';
 import { Marker } from 'react-native-maps';
@@ -16,23 +10,13 @@ interface UserLocationMarkerProps {
   heading?: number | null;
 }
 
-/**
- * UserLocationMarker — Marker lokasi pengguna dengan efek pulse.
- *
- * Mode Normal: titik biru dengan lingkaran akurasi.
- * Mode Panic (EMERGENCY): pulse merah beranimasi untuk sinyal darurat.
- *
- * Dibungkus React.memo — hanya re-render saat location/isPanic berubah.
- */
 const UserLocationMarker = memo<UserLocationMarkerProps>(
   ({ location, isPanicActive, heading }) => {
     const pulseAnim = useRef(new Animated.Value(1)).current;
     const opacityAnim = useRef(new Animated.Value(0.6)).current;
 
-    // Animasi pulse saat mode darurat aktif
     useEffect(() => {
       if (isPanicActive) {
-        // Loop animasi pulse merah
         const pulseLoop = Animated.loop(
           Animated.parallel([
             Animated.sequence([
@@ -63,7 +47,6 @@ const UserLocationMarker = memo<UserLocationMarkerProps>(
         );
         pulseLoop.start();
 
-        // Cleanup animasi saat komponen unmount atau mode berubah
         return () => {
           pulseLoop.stop();
           pulseAnim.setValue(1);
@@ -81,11 +64,10 @@ const UserLocationMarker = memo<UserLocationMarkerProps>(
       <Marker
         coordinate={location}
         anchor={{ x: 0.5, y: 0.5 }}
-        tracksViewChanges={isPanicActive} // Aktifkan re-render hanya saat animasi
+        tracksViewChanges={isPanicActive}
         flat
       >
         <View style={styles.container}>
-          {/* Lingkaran Pulse — lebih besar */}
           <Animated.View
             style={[
               styles.pulse,
@@ -96,9 +78,7 @@ const UserLocationMarker = memo<UserLocationMarkerProps>(
               },
             ]}
           />
-          {/* Lingkaran tengah */}
           <View style={[styles.outerRing, { borderColor: dotColor }]} />
-          {/* Titik pusat */}
           <View style={[styles.innerDot, { backgroundColor: dotColor }]} />
         </View>
       </Marker>

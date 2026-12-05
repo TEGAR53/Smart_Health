@@ -1,13 +1,3 @@
-// ============================================================
-// src/services/secureStorage.ts
-// Modul Enkripsi & Hardware-Backed Secure Storage
-// Milestone 2: Deliverable #1 (expo-secure-store)
-//
-// Menyimpan data sensitif (NIK, Rekam Medis Singkat, Kredensial, Kontak Darurat)
-// menggunakan Android Keystore / iOS Keychain.
-// Kompatibel dengan Web via encrypted localStorage fallback.
-// ============================================================
-
 import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 import { MedicalProfile, EmergencyContact } from '../types';
@@ -19,14 +9,10 @@ const SECURE_KEYS = {
   SECURITY_PIN: 'smarthealth_sec_security_pin_v1',
 } as const;
 
-/**
- * Menyimpan data string terenkripsi hardware-backed
- */
 export async function secureSetItem(key: string, value: string): Promise<boolean> {
   try {
     if (Platform.OS === 'web') {
       if (typeof window !== 'undefined' && window.localStorage) {
-        // Enkripsi dasar base64 untuk simulasi web sandbox
         const encoded = btoa(unescape(encodeURIComponent(value)));
         window.localStorage.setItem(key, encoded);
         return true;
@@ -44,9 +30,6 @@ export async function secureSetItem(key: string, value: string): Promise<boolean
   }
 }
 
-/**
- * Membaca data string terenkripsi hardware-backed
- */
 export async function secureGetItem(key: string): Promise<string | null> {
   try {
     if (Platform.OS === 'web') {
@@ -69,9 +52,6 @@ export async function secureGetItem(key: string): Promise<string | null> {
   }
 }
 
-/**
- * Menghapus data dari hardware-backed secure storage
- */
 export async function secureDeleteItem(key: string): Promise<boolean> {
   try {
     if (Platform.OS === 'web') {
@@ -90,21 +70,11 @@ export async function secureDeleteItem(key: string): Promise<boolean> {
   }
 }
 
-// ------------------------------------------------------------
-// HIGH-LEVEL MEDICAL & EMERGENCY CONTACT HELPERS
-// ------------------------------------------------------------
-
-/**
- * Menyimpan profil rekam medis singkat pengguna secara terenkripsi
- */
 export async function saveSecureMedicalProfile(profile: MedicalProfile): Promise<boolean> {
   const jsonString = JSON.stringify(profile);
   return await secureSetItem(SECURE_KEYS.MEDICAL_PROFILE, jsonString);
 }
 
-/**
- * Mengambil profil rekam medis terenkripsi
- */
 export async function loadSecureMedicalProfile(): Promise<MedicalProfile | null> {
   const raw = await secureGetItem(SECURE_KEYS.MEDICAL_PROFILE);
   if (!raw) return null;
@@ -116,17 +86,11 @@ export async function loadSecureMedicalProfile(): Promise<MedicalProfile | null>
   }
 }
 
-/**
- * Menyimpan daftar kontak darurat offline-first
- */
 export async function saveSecureEmergencyContacts(contacts: EmergencyContact[]): Promise<boolean> {
   const jsonString = JSON.stringify(contacts);
   return await secureSetItem(SECURE_KEYS.EMERGENCY_CONTACTS, jsonString);
 }
 
-/**
- * Mengambil kontak darurat offline-first
- */
 export async function loadSecureEmergencyContacts(): Promise<EmergencyContact[]> {
   const raw = await secureGetItem(SECURE_KEYS.EMERGENCY_CONTACTS);
   if (!raw) return [];
@@ -138,18 +102,12 @@ export async function loadSecureEmergencyContacts(): Promise<EmergencyContact[]>
   }
 }
 
-/**
- * Mengatur PIN keamanan untuk akses rekam medis
- */
 export async function setSecurityPin(pin: string): Promise<boolean> {
   return await secureSetItem(SECURE_KEYS.SECURITY_PIN, pin);
 }
 
-/**
- * Verifikasi PIN keamanan
- */
 export async function verifySecurityPin(pin: string): Promise<boolean> {
   const savedPin = await secureGetItem(SECURE_KEYS.SECURITY_PIN);
-  if (!savedPin) return true; // Belum disetel PIN, izinkan akses default
+  if (!savedPin) return true;
   return savedPin === pin;
 }

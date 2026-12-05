@@ -1,13 +1,10 @@
-// Setup globals for Jest environment
 global.__DEV__ = true;
 
-// Mock global.fetch agar unit test tidak melakukan request HTTP nyata ke Overpass API
 global.fetch = jest.fn(async () => ({
   ok: true,
   json: async () => ({ elements: [] }),
 }));
 
-// Mock react-native ringan untuk test runner Node.js
 jest.mock('react-native', () => ({
   Platform: {
     OS: 'android',
@@ -53,7 +50,6 @@ jest.mock('react-native', () => ({
   },
 }));
 
-// Mock react-native-maps
 jest.mock('react-native-maps', () => ({
   __esModule: true,
   default: 'MapView',
@@ -64,14 +60,12 @@ jest.mock('react-native-maps', () => ({
   PROVIDER_GOOGLE: 'google',
 }));
 
-// Mock react-native-safe-area-context
 jest.mock('react-native-safe-area-context', () => ({
   SafeAreaProvider: 'SafeAreaProvider',
   SafeAreaView: 'SafeAreaView',
   useSafeAreaInsets: jest.fn(() => ({ top: 24, bottom: 16, left: 0, right: 0 })),
 }));
 
-// Mock react-native-reanimated untuk environment Node/Jest
 jest.mock('react-native-reanimated', () => {
   const mockEasing = {
     inOut: jest.fn(() => jest.fn()),
@@ -104,7 +98,6 @@ jest.mock('react-native-reanimated', () => {
   };
 });
 
-// Mock expo-secure-store
 const mockSecureStoreMemory = new Map();
 
 jest.mock('expo-secure-store', () => ({
@@ -122,7 +115,6 @@ jest.mock('expo-secure-store', () => ({
   }),
 }));
 
-// Mock expo-file-system/legacy
 const mockFileVaultFiles = new Map();
 
 jest.mock('expo-file-system/legacy', () => ({
@@ -148,7 +140,6 @@ jest.mock('expo-file-system/legacy', () => ({
   }),
 }));
 
-// Mock permissions
 jest.mock('expo-location', () => ({
   Accuracy: { High: 4, Balanced: 3, BestForNavigation: 6 },
   getForegroundPermissionsAsync: jest.fn(async () => ({ granted: true, canAskAgain: true, status: 'granted' })),
@@ -168,7 +159,6 @@ jest.mock('expo-image-picker', () => ({
   requestMediaLibraryPermissionsAsync: jest.fn(async () => ({ granted: true, status: 'granted' })),
 }));
 
-// Mock @supabase/supabase-js agar Jest berjalan offline & deterministik
 const mockSupabaseChannel = {
   on: jest.fn().mockReturnThis(),
   subscribe: jest.fn().mockReturnThis(),

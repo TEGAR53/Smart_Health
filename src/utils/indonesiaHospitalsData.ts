@@ -1,10 +1,3 @@
-// ============================================================
-// src/utils/indonesiaHospitalsData.ts
-// Direktori Rumah Sakit Nyata di Indonesia (dengan Koordinat GPS Akurat)
-// Mencakup RS Universitas Muhammadiyah Malang (RS UMM), Malang Raya,
-// serta RS Rujukan Nasional dari Sumatera hingga Papua.
-// ============================================================
-
 import { Coordinates } from '../types';
 
 export interface CuratedHospitalRecord {
@@ -23,7 +16,6 @@ export interface CuratedHospitalRecord {
 }
 
 export const INDONESIA_HOSPITALS_DIRECTORY: CuratedHospitalRecord[] = [
-  // ── MALANG & JAWA TIMUR ──────────────────────────────────
   {
     id: 'ID-MLG-UMM',
     name: 'RS Universitas Muhammadiyah Malang',
@@ -137,7 +129,6 @@ export const INDONESIA_HOSPITALS_DIRECTORY: CuratedHospitalRecord[] = [
     hasTraumaCenter: true,
   },
 
-  // ── DKI JAKARTA, JAWA BARAT, JAWA TENGAH, DIY, BALI ──────
   {
     id: 'ID-JKT-RSCM',
     name: 'RSUPN Dr. Cipto Mangunkusumo (RSCM)',
@@ -265,7 +256,6 @@ export const INDONESIA_HOSPITALS_DIRECTORY: CuratedHospitalRecord[] = [
     hasTraumaCenter: true,
   },
 
-  // ── SUMATERA, KALIMANTAN, SULAWESI, PAPUA ────────────────
   {
     id: 'ID-MDN-ADAMMALIK',
     name: 'RSUP Haji Adam Malik Medan',

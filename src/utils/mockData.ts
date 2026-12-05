@@ -1,10 +1,3 @@
-// ============================================================
-// src/utils/mockData.ts
-// Data Rumah Sakit Nyata Se-Indonesia & Unit Ambulans Terdekat
-// Menggabungkan Direktori RS Nasional Indonesia (termasuk RS UMM)
-// dengan hasil pindaian live OpenStreetMap Overpass API.
-// ============================================================
-
 import { AmbulanceUnit, Coordinates, Hospital } from '../types';
 import {
   calculateHaversineDistance,
@@ -13,14 +6,8 @@ import {
 } from './haversine';
 import { INDONESIA_HOSPITALS_DIRECTORY } from './indonesiaHospitalsData';
 
-/** Radius geofencing default untuk notifikasi rumah sakit terdekat (5 km) */
 export const GEOFENCE_RADIUS_KM = 5;
 
-/**
- * Menggabungkan direktori rumah sakit Indonesia (termasuk RS UMM) dengan
- * rumah sakit hasil pindaian Overpass OSM di sekitar lokasi pengguna.
- * Duplikat berjarak < 350m dari RS kurasi dilewati agar metadata kurasi tetap prioritas.
- */
 export const getMockHospitals = (
   userLocation: Coordinates,
   liveOsmHospitals: Hospital[] = []
@@ -39,7 +26,6 @@ export const getMockHospitals = (
     };
   });
 
-  // Gabungkan OSM live hospitals yang belum ada di direktori kurasi
   const merged: Hospital[] = [...curatedHospitals];
   for (const osmHosp of liveOsmHospitals) {
     const isDuplicate = curatedHospitals.some((curated) => {
@@ -73,10 +59,6 @@ export const getMockHospitals = (
   return merged.sort((a, b) => a.distanceKm - b.distanceKm);
 };
 
-/**
- * Menghasilkan unit ambulans aktif yang berbasis di rumah sakit terdekat
- * dari posisi GPS pengguna saat ini.
- */
 export const getMockAmbulances = (
   userLocation: Coordinates,
   liveOsmHospitals: Hospital[] = []

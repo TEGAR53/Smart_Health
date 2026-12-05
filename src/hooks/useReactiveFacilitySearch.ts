@@ -1,13 +1,3 @@
-// ============================================================
-// src/hooks/useReactiveFacilitySearch.ts
-// Custom Hook — RxJS Reactive Search & Filter Pipeline
-// Milestone 3: Deliverable #1
-//
-// Menghubungkan input pencarian pengguna & filter kategori dengan
-// pipeline RxJS (debounceTime, distinctUntilChanged, switchMap)
-// dengan cleanup otomatis saat unmount.
-// ============================================================
-
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { BehaviorSubject } from 'rxjs';
 import {
@@ -41,12 +31,6 @@ export interface ReactiveSearchHookResult {
   dataSource: 'REALTIME_STREAM' | 'OFFLINE_CACHE';
 }
 
-/**
- * useReactiveFacilitySearch
- *
- * Menggunakan RxJS BehaviorSubject + debounceTime(300) + distinctUntilChanged + switchMap
- * untuk memfilter daftar ambulans & rumah sakit secara reaktif dan efisien.
- */
 export const useReactiveFacilitySearch = (
   debounceMs: number = 250
 ): ReactiveSearchHookResult => {
@@ -67,7 +51,6 @@ export const useReactiveFacilitySearch = (
     isOffline ? 'OFFLINE_CACHE' : 'REALTIME_STREAM'
   );
 
-  // Ref agar getDataSource selalu membaca snapshot data terbaru tanpa restart pipeline
   const latestDataRef = useRef({
     ambulances: nearbyAmbulances,
     hospitals: nearbyHospitals,
@@ -80,7 +63,6 @@ export const useReactiveFacilitySearch = (
     isOffline,
   };
 
-  // BehaviorSubject menyimpan input query + filter terbaru
   const inputSubjectRef = useRef<BehaviorSubject<SearchQueryPayload> | null>(null);
   if (!inputSubjectRef.current) {
     inputSubjectRef.current = new BehaviorSubject<SearchQueryPayload>({
@@ -89,7 +71,6 @@ export const useReactiveFacilitySearch = (
     });
   }
 
-  // Subscribe ke RxJS pipeline sekali saat mount, cleanup & complete otomatis saat unmount
   useEffect(() => {
     const input$ = inputSubjectRef.current!;
 
@@ -115,13 +96,11 @@ export const useReactiveFacilitySearch = (
     };
   }, []);
 
-  // Emit ulang ke RxJS subject saat query atau filter berubah
   useEffect(() => {
     setIsSearching(true);
     inputSubjectRef.current?.next({ query, filter });
   }, [query, filter]);
 
-  // Sinkronkan hasil tampilan jika stream real-time memperbarui posisi/bed faskes
   useEffect(() => {
     const synced = filterFacilitiesSync(query, filter, {
       ambulances: nearbyAmbulances,

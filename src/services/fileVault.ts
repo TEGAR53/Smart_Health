@@ -1,12 +1,3 @@
-// ============================================================
-// src/services/fileVault.ts
-// Modul Scoped Storage Document Vault (expo-file-system)
-// Milestone 2: Deliverable #2 (documentDirectory Sandbox)
-//
-// Menangani penyimpanan dokumen & foto rekam medis (KTP, BPJS, Resep)
-// di sandbox aman documentDirectory aplikasi agar terisolasi dari aplikasi lain.
-// ============================================================
-
 import * as FileSystem from 'expo-file-system/legacy';
 import { Platform } from 'react-native';
 import { MedicalDocument } from '../types';
@@ -14,9 +5,6 @@ import { MedicalDocument } from '../types';
 const VAULT_SUBDIR = 'medical_vault';
 const VAULT_INDEX_FILE = 'vault_metadata.json';
 
-/**
- * Mendapatkan path absolut direktori berkas aman documentDirectory
- */
 export function getVaultDirectoryPath(): string {
   if (Platform.OS === 'web') {
     return 'indexeddb://smarthealth_vault';
@@ -24,9 +12,6 @@ export function getVaultDirectoryPath(): string {
   return `${FileSystem.documentDirectory}${VAULT_SUBDIR}/`;
 }
 
-/**
- * Inisialisasi direktori sandbox berkas jika belum ada
- */
 export async function initializeVaultDirectory(): Promise<boolean> {
   try {
     if (Platform.OS === 'web') return true;
@@ -43,9 +28,6 @@ export async function initializeVaultDirectory(): Promise<boolean> {
   }
 }
 
-/**
- * Menyimpan berkas dari URI eksternal (misal hasil picker/kamera) ke dalam documentDirectory sandbox
- */
 export async function saveDocumentToVault(
   sourceUri: string,
   fileName: string,
@@ -57,14 +39,13 @@ export async function saveDocumentToVault(
 
     const timestamp = Date.now();
     const safeName = `${timestamp}_${fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-    const destinationUri = Platform.OS === 'web' 
-      ? sourceUri // Pada web, simpan referensi blob/data URL
+    const destinationUri = Platform.OS === 'web'
+      ? sourceUri
       : `${getVaultDirectoryPath()}${safeName}`;
 
     let fileSize = 0;
 
     if (Platform.OS !== 'web') {
-      // Salin berkas ke Scoped Storage Sandbox
       await FileSystem.copyAsync({
         from: sourceUri,
         to: destinationUri,
@@ -75,7 +56,7 @@ export async function saveDocumentToVault(
         fileSize = fileInfo.size;
       }
     } else {
-      fileSize = 1024 * 50; // Estimasi 50KB untuk web demo
+      fileSize = 1024 * 50;
     }
 
     const doc: MedicalDocument = {
@@ -89,7 +70,6 @@ export async function saveDocumentToVault(
       notes,
     };
 
-    // Update indeks metadata berkas
     await appendToVaultIndex(doc);
 
     return doc;
@@ -99,9 +79,6 @@ export async function saveDocumentToVault(
   }
 }
 
-/**
- * Membaca seluruh daftar dokumen dari indeks metadata
- */
 export async function loadDocumentsFromVault(): Promise<MedicalDocument[]> {
   try {
     if (Platform.OS === 'web') {
@@ -125,9 +102,6 @@ export async function loadDocumentsFromVault(): Promise<MedicalDocument[]> {
   }
 }
 
-/**
- * Menghapus dokumen dari documentDirectory sandbox dan indeksnya
- */
 export async function deleteDocumentFromVault(id: string): Promise<boolean> {
   try {
     const docs = await loadDocumentsFromVault();
@@ -158,9 +132,6 @@ export async function deleteDocumentFromVault(id: string): Promise<boolean> {
   }
 }
 
-/**
- * Helper internal untuk menyimpan perubahan ke file metadata
- */
 async function appendToVaultIndex(newDoc: MedicalDocument): Promise<void> {
   const current = await loadDocumentsFromVault();
   const updated = [newDoc, ...current];
